@@ -124,6 +124,14 @@ def test_a_wrong_key_is_not_retried_and_giving_up_is_clear():
     assert e.value.status == 429
 
 
+def test_a_used_up_day_is_not_waited_for():
+    calls, waits = [], Waits()
+    with pytest.raises(AiError, match="after 1 attempt") as e:
+        sender(lambda r: calls.append(r) or httpx.Response(429, headers={"retry-after": "42800"}), waits=waits).post(
+            "https://x", json={}, call=waits.call(), model="m", policy=RetryPolicy(attempts=4))
+    assert e.value.status == 429 and len(calls) == 1 and waits.total == 0
+
+
 def test_a_cancel_during_a_wait_stops_at_once():
     checks = []
 
