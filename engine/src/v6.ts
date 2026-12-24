@@ -23,6 +23,9 @@ export interface Candidate {
   p: number;
 }
 
+/** One quote: the best candidate, and those that explain the same words as well. */
+interface Group { top: Candidate; members: Candidate[] }
+
 /** What the decision step looks at, in the order of `featuresOf`. */
 export const FEATURES = [
   "raw", "runCost", "exactCost", "rawPerWord", "matched", "exact", "run", "content", "fuzzy", "fuzzyShare", "gaps",
@@ -59,7 +62,7 @@ export class WahyEngineV6 extends Base {
     const words: string[] = tokens.map((t: Any) => t.norm);
     const all: Candidate[] = this.candidates(transcript, words);
     this.loadModel();
-    for (const c of all) c.p = this.model.probability(c.features);
+    for (const c of all) c.p = this.model.probability(c.kind, c.features);
     return this.select(all, tokens, words);
   }
 
@@ -173,7 +176,7 @@ export class WahyEngineV6 extends Base {
 
   /** One finding per quote: the candidate that explains the most words, with the other texts that have the same words. */
   select(all: Candidate[], tokens: Any[], words: string[]): Any[] {
-    const bars = this.model.bars, chosen: { top: Candidate; members: Candidate[] }[] = [];
+    const bars = this.model.bars, chosen: Group[] = [];
     const accepted = (c: Candidate) => c.p >= bars[c.kind].accept;
     const pool = all.filter((c) => c.p >= (this.withDoubtful ? bars[c.kind].check : bars[c.kind].accept));
     pool.sort((a, b) => Number(accepted(b)) - Number(accepted(a)) || (accepted(a) ? weight(b) - weight(a) : b.p - a.p));
@@ -186,15 +189,22 @@ export class WahyEngineV6 extends Base {
     this.settleVerses(chosen.filter((g) => g.top.kind === "QURAN"));
     for (const g of chosen) if (g.top.kind === "HADITH") g.members.sort((a, b) => bookRank(a) - bookRank(b) || b.x.raw - a.x.raw);
 
-    // a verse inside a hadith is shown inside it; a "hadith" that is mostly verses gives way to them
-    const verses = chosen.filter((g) => g.top.kind === "QURAN");
-    const out: Any[] = [], inside = new Map<Any, Any[]>();
+    // The same words as a verse and as a hadith: a weak verse gives way to a hadith that explains more of them; a
+    // "hadith" that is mostly sure verses gives way to them; a sure verse inside a hadith is shown inside it.
+    const touching = (g: Group, kind: Kind) =>
+      chosen.filter((o) => o.top.kind === kind && o.members.length && Math.min(o.top.e, g.top.e) >= Math.max(o.top.s, g.top.s));
+    for (const q of chosen) {
+      if (q.top.kind !== "QURAN" || q.top.p >= bars.QURAN.certain) continue;
+      if (touching(q, "HADITH").some((h) => accepted(h.top) && h.top.p > q.top.p && h.top.x.raw > 1.3 * q.top.x.raw && shared(h.top, q.top) > 0.5)) q.members = [];
+    }
+    const out: Any[] = [], inside = new Map<Group, Group[]>();
     for (const g of chosen) {
       if (g.top.kind !== "HADITH") continue;
-      const within = verses.filter((q) => Math.min(q.top.e, g.top.e) >= Math.max(q.top.s, g.top.s));
-      const covered = within.reduce((sum, q) => sum + Math.min(q.top.e, g.top.e) - Math.max(q.top.s, g.top.s) + 1, 0);
+      const verses = touching(g, "QURAN");
+      const sure = verses.filter((q) => accepted(q.top) && q.top.p >= 0.8 * g.top.p);
+      const covered = sure.reduce((sum, q) => sum + Math.min(q.top.e, g.top.e) - Math.max(q.top.s, g.top.s) + 1, 0);
       if (covered >= 0.6 * (g.top.e - g.top.s + 1)) { g.members = []; continue; }
-      inside.set(g, within.filter((q) => q.top.s >= g.top.s && q.top.e <= g.top.e && accepted(q.top) && accepted(g.top)));
+      inside.set(g, verses.filter((q) => q.top.s >= g.top.s && q.top.e <= g.top.e && accepted(q.top) && accepted(g.top)));
     }
     const embedded = new Set([...inside.values()].flat());
     for (const g of chosen) {
@@ -213,7 +223,7 @@ export class WahyEngineV6 extends Base {
   }
 
   /** Words found in several ayat belong to the ayah that continues its neighbours, else to the one v5 chose. */
-  settleVerses(groups: { top: Candidate; members: Candidate[] }[]): void {
+  settleVerses(groups: Group[]): void {
     for (let pass = 0; pass < 2; pass++) {
       groups.forEach((g, k) => {
         if (g.members.length < 2) return;
@@ -232,7 +242,7 @@ export class WahyEngineV6 extends Base {
     }
   }
 
-  finding(g: { top: Candidate; members: Candidate[] }, tokens: Any[], words: string[]): Any {
+  finding(g: Group, tokens: Any[], words: string[]): Any {
     const c = g.members[0], bars = this.model.bars[c.kind], p = g.top.p, doubtful = p < bars.accept;
     const type = c.unit.typeCode, tw = this.wordWeights(words, type), none = new Float32Array(words.length).fill(1);
     const r = this._describe(c.unit, { S: c.x.raw, path: tidyEdges(c.x, words, this.speech).map(([i, j]) => ({ i, j, kind: 0 })) }, words, none, tw);

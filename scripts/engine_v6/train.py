@@ -81,18 +81,53 @@ def read_pairs(pairs, full):
     return np.array(X, float), np.array(y), np.array(group), where, names
 
 
-def boosted():
-    return HistGradientBoostingClassifier(max_depth=5, max_iter=300, learning_rate=0.05, min_samples_leaf=20, l2_regularization=3, random_state=0)
+def quote_weights(where, group, y):
+    """Every quote, and every wrong place, counts about once however many texts share its words."""
+    w, by = np.ones(len(y)), collections.defaultdict(list)
+    for n, (c, g) in enumerate(zip(where, group)):
+        by[g, y[n], kind(c)].append(n)
+    for ns in by.values():
+        cover = collections.Counter(t for n in ns for t in range(where[n]["s"], where[n]["e"] + 1))
+        for n in ns:
+            c = where[n]
+            w[n] = np.mean([1 / cover[t] for t in range(c["s"], c["e"] + 1)])
+    return w
 
 
-def fit(X, y, w):
+def fit_one(X, y, w, bags=2):
+    # most candidates are plainly wrong: a fifth of those, counted five times, teaches the same
+    easy = (y == 0) & (X[:, 0] < np.quantile(X[y == 0][:, 0], 0.7))
+    keep = ~easy | (np.random.RandomState(0).rand(len(y)) < 0.2)
+    X, y, w = X[keep], y[keep], np.where(easy, 5 * w, w)[keep]
     scale = StandardScaler().fit(X)
-    return boosted().fit(X, y, sample_weight=w), scale, LogisticRegression(C=0.3, max_iter=3000).fit(scale.transform(X), y, sample_weight=w)
+    trees = [HistGradientBoostingClassifier(max_depth=5, max_iter=120, learning_rate=0.08, min_samples_leaf=20, l2_regularization=3,
+                                            max_features=0.5, random_state=k).fit(X, y, sample_weight=w) for k in range(bags)]
+    return trees, scale, LogisticRegression(C=0.3, max_iter=400).fit(scale.transform(X), y, sample_weight=w)
 
 
-def predict(model, X):
+def fit(X, y, w, quran):
+    """One model for verses and one for hadiths."""
+    return {k: fit_one(X[quran == k], y[quran == k], w[quran == k]) for k in (0, 1)}
+
+
+def predict(model, X, quran):
+    p = np.zeros(len(X))
+    for k, (trees, scale, line) in model.items():
+        x = X[quran == k]
+        if len(x):
+            raw = np.mean([t.decision_function(x) for t in trees], 0)
+            p[quran == k] = (1 / (1 + np.exp(-raw)) + line.predict_proba(scale.transform(x))[:, 1]) / 2
+    return p
+
+
+def stored(model):
     trees, scale, line = model
-    return (trees.predict_proba(X)[:, 1] + line.predict_proba(scale.transform(X))[:, 1]) / 2
+    out = []
+    for t in trees:
+        for (one,) in t._predictors:
+            out.append([[round(float(n["value"]) / len(trees), 6)] if n["is_leaf"] else [int(n["feature_idx"]), float(n["num_threshold"]), int(n["left"]), int(n["right"])] for n in one.nodes])
+    return {"trees": {"base": float(np.mean([t._baseline_prediction.ravel()[0] for t in trees])), "trees": out},
+            "linear": {"mean": scale.mean_.tolist(), "scale": scale.scale_.tolist(), "weights": line.coef_[0].tolist(), "bias": float(line.intercept_[0])}}
 
 
 def places(cands, bar):
@@ -122,19 +157,22 @@ def table(title, docs, quotes, k, bars):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--out"); a.add_argument("--full", nargs="+", default=[]); a.add_argument("--verdicts", nargs="*", default=[])
-    a.add_argument("--save-oof"); a.add_argument("--bars", default="QURAN:0.85,0.5,0.1;HADITH:0.85,0.5,0.1"); a.add_argument("--folds", type=int, default=5)
-    a.add_argument("--drop", nargs="*", default=[]); a.add_argument("--verdict-weight", type=float, default=1)
+    a.add_argument("--save-oof"); a.add_argument("--bars", default="QURAN:0.5,0.1,0.03;HADITH:0.7,0.25,0.06"); a.add_argument("--folds", type=int, default=5)
     a = a.parse_args()
     X, y, group, where, names = read_pairs(a.full, True)
-    V, vy, _, _, _ = read_pairs(a.verdicts, False) if a.verdicts else (np.zeros((0, X.shape[1])), np.zeros(0, int), None, None, None)
-    for n in a.drop:
-        X[:, names.index(n)] = 0; V[:, names.index(n)] = 0
+    V, vy, vgroup, vwhere, _ = read_pairs(a.verdicts, False) if a.verdicts else (np.zeros((0, X.shape[1])), np.zeros(0, int), [], [], None)
+    w, vw = quote_weights(where, group, y), quote_weights(vwhere, vgroup, vy)
+    isq = names.index("isQuran")
+    quran, vquran = X[:, isq].astype(int), V[:, isq].astype(int)
     use = y >= 0
     print("fully labelled:", collections.Counter(y.tolist()), " judged:", collections.Counter(vy.tolist()))
+
+    def model_of(rows):
+        return fit(np.vstack([X[rows], V]), np.r_[y[rows], vy], np.r_[w[rows], vw], np.r_[quran[rows], vquran])
+
     p = np.zeros(len(y))
     for tr, te in GroupKFold(a.folds, shuffle=True, random_state=1).split(X, y, group):
-        tr = tr[use[tr]]
-        p[te] = predict(fit(np.vstack([X[tr], V]), np.r_[y[tr], vy], np.r_[np.ones(len(tr)), np.full(len(V), a.verdict_weight)]), X[te])
+        p[te] = predict(model_of(tr[use[tr]]), X[te], quran[te])
     for c, q in zip(where, p):
         c["p"] = float(q)
     bars = (0.03, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6)
@@ -158,14 +196,13 @@ def main():
             out[i].append({n: c[n] for n in ("s", "e", "type", "id", "ref", "p", "x")})
         json.dump(out, open(a.save_oof, "w"), ensure_ascii=False)
     if a.out:
-        trees, scale, line = fit(np.vstack([X[use], V]), np.r_[y[use], vy], np.r_[np.ones(use.sum()), np.full(len(V), a.verdict_weight)])
-        stored = []
-        for (t,) in trees._predictors:
-            stored.append([[round(float(n["value"]), 6)] if n["is_leaf"] else [int(n["feature_idx"]), float(n["num_threshold"]), int(n["left"]), int(n["right"])] for n in t.nodes])
-        b = {k: dict(zip(("certain", "accept", "check"), map(float, v.split(",")))) for k, v in (x.split(":") for x in a.bars.split(";"))}
-        json.dump({"features": names, "bars": b, "trees": {"base": float(trees._baseline_prediction.ravel()[0]), "trees": stored},
-                   "linear": {"mean": scale.mean_.tolist(), "scale": scale.scale_.tolist(), "weights": line.coef_[0].tolist(), "bias": float(line.intercept_[0])}},
-                  open(a.out, "w"), separators=(",", ":"))
+        models = model_of(np.flatnonzero(use))
+        bars = {k: dict(zip(("certain", "accept", "check"), map(float, v.split(",")))) for k, v in (x.split(":") for x in a.bars.split(";"))}
+        json.dump({"features": names, "bars": bars, "models": {"HADITH": stored(models[0]), "QURAN": stored(models[1])}}, open(a.out, "w"), separators=(",", ":"))
+        # the engine must compute the same numbers: a few rows with their probability, checked by v6.test.ts
+        rows = np.random.RandomState(0).choice(len(X), 40, replace=False)
+        json.dump([{"x": X[n].tolist(), "quran": int(quran[n]), "p": float(q)} for n, q in zip(rows, predict(models, X[rows], quran[rows]))],
+                  open(a.out.replace(".json", ".check.json"), "w"), separators=(",", ":"))
 
 
 if __name__ == "__main__":

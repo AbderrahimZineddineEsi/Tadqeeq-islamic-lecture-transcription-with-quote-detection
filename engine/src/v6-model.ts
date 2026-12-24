@@ -6,10 +6,13 @@ import { MODEL_DIR } from "./v6-speech.ts";
 
 /** One tree node: [feature, threshold, left, right] or [value]. Values equal to the threshold go left. */
 type Node = [number, number, number, number] | [number];
-interface Stored {
-  features: string[];
+interface Model {
   trees: { base: number; trees: Node[][] };
   linear: { mean: number[]; scale: number[]; weights: number[]; bias: number };
+}
+interface Stored {
+  features: string[];
+  models: Record<"QURAN" | "HADITH", Model>;   // verses and hadiths are judged by their own model
   bars: Record<"QURAN" | "HADITH", { certain: number; accept: number; check: number }>;
 }
 
@@ -28,8 +31,8 @@ export class DecisionModel {
   }
 
   /** The probability that a candidate is a real quote. */
-  probability(x: readonly number[]): number {
-    const { trees, linear } = this.stored;
+  probability(kind: "QURAN" | "HADITH", x: readonly number[]): number {
+    const { trees, linear } = this.stored.models[kind];
     let sum = trees.base;
     for (const tree of trees.trees) {
       let node = tree[0];
