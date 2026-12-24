@@ -78,6 +78,8 @@ select = ["E", "F", "I", "B", "UP"]
 # ported from backend/tafrigh/ (phase 18) and kept as it was, so its tested behaviour is not disturbed by a style
 # pass: long Arabic prompt lines, lambdas called in the loop that defines them (B023), a probed optional import
 "wahy/features/tafrigh/*" = ["E501", "B023", "F401"]
+# long Arabic and prompt lines
+"wahy/features/study/*" = ["E501"]
 # moved from backend/laya_datagen/ (phase 22) and kept as it was, apart from the parts that now use core/ai, core/engine
 # and features/transcription; the research notebooks read these modules' names, so no style pass renames or drops any
 "wahy/laya/*" = ["E501", "UP006", "UP035", "UP045", "UP031", "UP037", "B905", "B007", "B023", "B904", "E741", "E702",

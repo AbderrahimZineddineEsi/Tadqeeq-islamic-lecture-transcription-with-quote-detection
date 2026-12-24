@@ -1,0 +1,131 @@
+"""The places a person should hear again: where the listeners disagree in a way that can change the meaning.
+
+    marks = find_doubts(heard, a_words, b_words, suspects)      # [Doubt(i=…, kind=…, others=[…]), ...], worst first
+
+A mark means "listen here", never "this is wrong", and an unmarked word can still be wrong: the page says both.
+
+    ruling   a ruling word, a negation, a number or a term, and the listeners differ
+    reader   a model that read the text finds the word impossible in its sentence
+    two      both other listeners heard the same other word
+    skipped  speech the other two heard and the text still lacks
+    unclear  the listener itself wrote "not clear"
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from wahy.core.ai.types import AiError
+from wahy.features.study.listen import UNCLEAR, Heard, Place, replaced_by
+from wahy.features.study.models import ModelPool
+from wahy.features.study.text import key, norm, similarity
+
+log = logging.getLogger("wahy.study")
+
+KINDS = ("skipped", "ruling", "reader", "two", "unclear")          # worst first
+_GUARD_WORDS = """لا ما ليس غير لم لن إلا بدون دون بلا يجوز يجب يحرم يكره يصح يفطر يفسد يبطل يستحب يسن يلزم واجب سنة
+ركن شرط محرم مكروه مباح مستحب مسنون دم فدية قضاء كفارة صحيح ضعيف حرام حلال جائز فرض نفل المني المذي مفرد مفردا متمتع
+متمتعا قارن قارنا شرك كفر بدعة توحيد طاهر نجس حدث ناسخ منسوخ عام خاص مطلق مقيد واحد اثنان اثنين ثلاثة أربعة خمسة ستة
+سبعة ثمانية تسعة عشرة عشرون ثلاثون أربعون مئة مائة ألف نصف ربع ثلث سدس ثمن""".split()
+_PREFIX = re.compile("^(?:و|ف|ب|ل|ك|ال|وال|فال|بال|لل|كال)(?=.{2,})")
+GUARD = {key(w) for w in _GUARD_WORDS}
+GUARD |= {_PREFIX.sub("", w) for w in GUARD if len(w) > 4}
+
+READER_PROMPT = """You check an automatic transcript of an Islamic lesson in Arabic for MISHEARD words. Do not correct the \
+sheikh and do not judge his opinions. Report only places where a written word contradicts what the sheikh himself says \
+right around it, or makes the sentence meaningless, so that a listener should hear the audio again. Most important: words \
+that change a ruling, a term, a number or a name. At most 25 places, the most serious first. Return JSON: \
+[{"line":n,"word":"the exact written word","why":"max 12 words, Arabic"}]"""
+
+
+@dataclass
+class Doubt:
+    i: int                                  # the word's index (for `skipped`: the word before the gap)
+    kind: str
+    others: list[str] = field(default_factory=list)       # what Whisper and the second Gemini heard
+    why: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"i": self.i, "kind": self.kind, "others": self.others, "why": self.why}
+
+
+def is_guard(word: str) -> bool:
+    k = key(word)
+    return k in GUARD or _PREFIX.sub("", k) in GUARD
+
+
+def find_doubts(heard: list[Heard], a: list[str], b: list[str], suspects: list[dict[str, Any]] | None = None,
+                places: list[Place] | None = None) -> list[Doubt]:
+    words = [h.w for h in heard]
+    keys = [key(w) for w in words]
+    from_a, from_b = replaced_by(words, a), replaced_by(words, b)
+    found: dict[int, Doubt] = {}
+    for i, h in enumerate(heard):
+        if h.w == UNCLEAR:
+            found[i] = Doubt(i, "unclear", [from_a.get(i, ""), from_b.get(i, "")])
+            continue
+        if (h.a and h.b) or not keys[i]:
+            continue
+        wa, wb = from_a.get(i, h.w), from_b.get(i, h.w)
+        ka, kb = "".join(norm(wa)), "".join(norm(wb))
+        if h.a or h.b:
+            # one listener disagrees alone: only worth a mark when a ruling word stands against another one
+            other = wb if h.a else wa
+            if is_guard(h.w) and is_guard(other) and key(other) != keys[i]:
+                found[i] = Doubt(i, "ruling", [wa, wb])
+        elif ka and ka == kb and ka != keys[i]:
+            if similarity(keys[i], ka) < 0.72 or is_guard(h.w) or is_guard(wa):
+                found[i] = Doubt(i, "ruling" if is_guard(h.w) or is_guard(wa) else "two", [wa, wb])
+        elif ka and kb and any(is_guard(x) for x in [h.w, *wa.split(), *wb.split()]):
+            found[i] = Doubt(i, "ruling", [wa, wb])
+    for s in suspects or []:
+        i = s["i"]
+        if i in found:
+            found[i].why = s["why"]
+            found[i].kind = min(found[i].kind, "reader", key=KINDS.index)
+        else:
+            found[i] = Doubt(i, "reader", [from_a.get(i, words[i]), from_b.get(i, words[i])], s["why"])
+    marks: list[Doubt] = []
+    for i in sorted(found):                         # neighbours are one place to hear: keep the worst of them
+        d = found[i]
+        if marks and i - marks[-1].i <= 4 and "reader" not in (d.kind, marks[-1].kind):
+            if KINDS.index(d.kind) < KINDS.index(marks[-1].kind):
+                marks[-1] = d
+            continue
+        marks.append(d)
+    for p in places or []:
+        if not p.fixed:
+            i = max((k for k, h in enumerate(heard) if h.s <= p.t), default=0)
+            marks.append(Doubt(i, "skipped", [p.text, p.text]))
+    return sorted(marks, key=lambda d: (KINDS.index(d.kind), d.i))
+
+
+def read_for_suspects(heard: list[Heard], models: ModelPool, *, per_line: int = 14) -> list[dict[str, Any]]:
+    """Ask a model to read the text and point at words that can't be right where they stand. It only points: the
+    word it names must be there, and nothing it writes enters the text. No model available: no suspects."""
+    words = [h.w for h in heard]
+    lines = [words[i:i + per_line] for i in range(0, len(words), per_line)]
+    prompt = "\n".join(f"{n}: {' '.join(line)}" for n, line in enumerate(lines))
+    try:
+        reply = models.ask("reader", prompt=prompt, system=READER_PROMPT, json_reply=True, max_output_tokens=16000)
+        rows = json.loads(reply.text)
+    except (AiError, ValueError) as e:
+        log.warning("no reading check: %s", e)
+        return []
+    keys, out = [key(w) for w in words], []
+    for row in rows if isinstance(rows, list) else []:
+        try:
+            line, wanted, why = int(row["line"]), norm(str(row["word"])), str(row.get("why") or "")[:140]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not wanted or not 0 <= line < len(lines):
+            continue
+        lo = max(0, line * per_line - 3)
+        hit = next((i for i in range(lo, min(len(keys), lo + per_line + 6)) if keys[i:i + len(wanted)] == wanted), None)
+        if hit is not None:
+            out.append({"i": hit, "why": why})
+    return out

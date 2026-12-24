@@ -1,0 +1,263 @@
+"""The study tafrigh's own rules: no word is lost or added, a model can't change the text, and a quote is only claimed
+when it is one."""
+
+from __future__ import annotations
+
+import random
+
+import pytest
+
+from wahy.features.study.document import Review, build, check, quiet_words
+from wahy.features.study.doubts import Doubt, find_doubts
+from wahy.features.study.gradings import arabic_grade, is_weak
+from wahy.features.study.layout import cut_pieces, own_marks, project
+from wahy.features.study.listen import Clip, Heard, Place, dropped, join, looks_broken, seam, splice, time_and_vote
+from wahy.features.study.matn import MatnBook
+from wahy.features.study.outline import Section, read_outline, sentence_lines
+from wahy.features.study.quotes import engine_words, judge
+from wahy.features.study.text import clock, key, norm
+
+
+def heard(text: str, step: float = 0.5) -> list[Heard]:
+    return [Heard(w, round(i * step, 2), round(i * step + 0.4, 2), a=True, b=True, timed=True)
+            for i, w in enumerate(text.split())]
+
+
+def timed(text: str, step: float = 0.5, start: float = 0.0) -> list[dict]:
+    return [{"w": w, "s": round(start + i * step, 2), "e": round(start + i * step + 0.4, 2)} for i, w in enumerate(text.split())]
+
+
+def clip(start: float, text: str, length: float = 64) -> Clip:
+    return Clip(start, length, text, "m", True)
+
+
+# ---- comparing words --------------------------------------------------------------------------------------------
+
+
+def test_norm_ignores_spelling_but_never_a_different_word():
+    assert norm("الصَّلَاةُ، إلى") == ["الصلاه", "الي"]
+    assert key("المني") != key("المذي") and key("الصيام") != key("الصوم")
+    assert clock(3725) == "1:02:05" and clock(65) == "1:05"
+
+
+# ---- clips ------------------------------------------------------------------------------------------------------
+
+
+def test_join_keeps_the_shared_seconds_once():
+    a = clip(0, "الحمد لله رب العالمين والصلاة على رسول الله أما")
+    b = clip(60, "رسول الله أما بعد فهذا درس")
+    assert " ".join(w for w, _ in join([a, b])) == "الحمد لله رب العالمين والصلاة على رسول الله أما بعد فهذا درس"
+
+
+def test_join_never_throws_speech_away_for_a_common_phrase():
+    """The bug found on a real lesson: «صلى الله عليه وسلم» in both clips, far from the cut, cost 34 words."""
+    tail = "قال رسول الله صلى الله عليه وسلم في الحديث المشهور حفظا لألفاظه وفهما لمعانيه وتحقيقا لغاياته".split()
+    head = "ونقف وقفة أولا مع سورة الفاتحة وقد قال صلى الله عليه وسلم".split()
+    assert seam(tail, head) == (0, 0)
+    words = [w for w, _ in join([clip(0, " ".join(tail)), clip(60, " ".join(head))])]
+    assert words == tail + head
+
+
+def test_join_drops_a_half_heard_word_at_the_cut():
+    assert seam("من آمن بالله واليوم الآ".split(), "واليوم الآخر فليقل خيرا".split()) == (2, 0)
+
+
+def test_a_loop_is_noticed():
+    assert looks_broken("سبحان الله والحمد لله ولا إله " * 6, 60)
+    assert looks_broken("كلمة أخرى " * 200, 60)
+    assert not looks_broken("هذا كلام عادي لا تكرار فيه ولا سرعة", 60)
+
+
+def test_dropped_speech_is_found_and_put_back():
+    whole = "بدأ الشيخ الدرس بحمد الله ثم قال إن المسألة فيها خلاف بين العلماء والراجح أنه لا يفطر بذلك والله أعلم وهو الموفق"
+    text = whole.replace("والراجح أنه لا يفطر", "").split()
+    a, b = timed(whole), whole.split()
+    found = dropped(text, a, b)
+    assert len(found) == 1 and "لا يفطر" in found[0][2]
+    words, gained = splice([(w, 0.0) for w in text], clip(0, whole))
+    assert gained == 4 and [w for w, _ in words] == whole.split()
+
+
+def test_a_second_hearing_that_lost_words_is_refused():
+    whole = "واحد اثنان ثلاثة أربعة خمسة ستة سبعة ثمانية تسعة عشرة أحد عشر"
+    words = [(w, 0.0) for w in whole.split()]
+    assert splice(words, clip(0, whole.replace("ستة سبعة ", ""))) == (words, 0)
+
+
+def test_times_come_from_whisper_and_never_run_backwards():
+    out = time_and_vote("قال الشيخ رحمه الله في الدرس".split(), timed("قال الشيخ الله في الدرس", start=10), [])
+    assert out[0].s == 10 and out[0].timed and out[0].a and not out[0].b
+    assert not out[2].timed and out[1].s <= out[2].s <= out[3].s
+
+
+# ---- doubts -----------------------------------------------------------------------------------------------------
+
+
+def test_a_changed_ruling_word_is_marked_and_a_changed_ending_is_not():
+    words = "قال الشيخ ولا يجوز للمحرم الصيد في الحرم وهذا قول الجمهور".split()
+    a = "قال الشيخ ولا يكره للمحرم الصيد في الحرم وهذه قول الجمهور".split()
+    h = time_and_vote(words, timed(" ".join(a)), a)
+    marks = find_doubts(h, a, a)
+    assert [(d.i, d.kind, d.others) for d in marks] == [(3, "ruling", ["يكره", "يكره"])]
+
+
+def test_skipped_speech_that_stayed_out_comes_first():
+    h = heard("كلمة أولى ثم كلمة ثانية")
+    marks = find_doubts(h, [x.w for x in h], [x.w for x in h], [{"i": 1, "why": "لا معنى لها"}],
+                        [Place(1.0, "لا يفطر بذلك", fixed=False)])
+    assert [d.kind for d in marks] == ["skipped", "reader"]
+
+
+# ---- the outline ------------------------------------------------------------------------------------------------
+
+
+def test_sections_start_only_where_a_sentence_starts():
+    h = heard("هذه جملة أولى فيها ثمان كلمات على الأقل. وهذه الجملة الثانية وفيها أيضا كلمات كثيرة. خاتمة")
+    lines = sentence_lines(h)
+    sections = read_outline({"sections": [{"start": 1, "kind": "sharh", "level": 3, "title": "ثانية."},
+                                          {"start": 1, "title": "مكرر"}, {"start": 99}, {"start": "x"}]}, lines, len(h))
+    assert sections == [Section(0, len(h), "sharh", 1, "ثانية", "machine")]
+    two = read_outline([{"start": 0, "title": "أ"}, {"start": 1, "title": "ب", "level": 3}], lines, len(h))
+    assert [(s.i, s.j, s.level) for s in two] == [(0, 8, 1), (8, len(h), 2)]
+
+
+# ---- the layout: marks only -------------------------------------------------------------------------------------
+
+
+def test_the_model_can_mark_but_not_change_words():
+    words = "قال وواجب أي أن وجوبه دون ذلك قال النبي من نذر أن يطيع الله فليطعه".split()
+    copy = "قال: {{وواجب}}، أي أن وجوبه أقل من ذلك.\nقال النبي ﷺ: «من نذر أن يطيع الله فليطعه».\nوالله أعلم"
+    marks, match, changed = project(words, copy)
+    assert match > 0.85 and changed
+    assert marks[1] == [":", "{{"] and marks[2] == ["}}", "،"]
+    assert "«" in marks[9] and marks[15][:2] == ["»", "."]
+
+
+def test_layout_without_a_model_still_has_paragraphs():
+    text = ("كلمة " * 50 + "نهاية. ") * 2
+    marks = own_marks(text.split())
+    assert marks[51] == [".", "\n"]
+
+
+def _page(text: str, marked: str, **kw):
+    h = heard(text)
+    sections = kw.pop("sections", [Section(0, len(h), "sharh", 1, "عنوان", "machine")])
+    pieces = cut_pieces(h, sections)
+    marks, _, _ = project(text.split(), marked)
+    layouts = [{"marks": {str(k): v for k, v in marks.items()}}]
+    args = dict(quotes=[], maybe=[], doubts=[]) | kw
+    return build(h, sections, pieces, layouts, **args)
+
+
+def test_the_page_holds_every_word_once_whatever_the_marks_are():
+    rng = random.Random(7)
+    tokens = ["\n", "- ", "# ", "س: ", "ج: ", "{{", "}}", "«", "»", "﴿", "﴾", "**", "//", ".", "،", ":", "؟"]
+    for _ in range(150):
+        n = rng.randint(1, 700)
+        h = heard(" ".join(rng.choice(["قال", "في", "الصيام", "لا", "و", "ااا"]) for _ in range(n)))
+        cuts = sorted(rng.sample(range(1, n), min(n - 1, rng.randint(0, 4)))) if n > 1 else []
+        edges = [0, *cuts, n]
+        sections = [Section(i, j, rng.choice(["matn", "sharh", "question"]), 1, "ع", "machine")
+                    for i, j in zip(edges, edges[1:], strict=False)]
+        pieces = cut_pieces(h, sections)
+        layouts = [{"marks": {str(rng.randint(0, p.j - p.i)): rng.choices(tokens, k=rng.randint(1, 3))
+                              for _ in range(rng.randint(0, 40))}} for p in pieces]
+        doc = build(h, sections, pieces, layouts, quotes=[], maybe=[], doubts=[])
+        assert check(doc) == []
+        assert [w[0] for w in doc["words"]] == [x.w for x in h]
+
+
+def test_blocks_and_spans():
+    text = "المسألة الأولى هل يجوز الصيام القول الثاني لا يصح والدليل قال النبي من نذر أن يطيع الله فليطعه"
+    doc = _page(text, "# المسألة الأولى: هل يجوز الصيام؟\n**القول الثاني**: لا يصح. والدليل قال النبي: "
+                      "«من نذر أن يطيع الله فليطعه».")
+    kinds = [b["type"] for b in doc["blocks"]]
+    assert kinds == ["heading", "lead", "para"]
+    assert [s["kind"] for s in doc["blocks"][2]["spans"]] == ["bold", "unmatched"]
+    assert doc["counts"]["unmatched"] == 1 and doc["words"][5 - 1][2] == "؟"
+
+
+def test_the_books_words_get_their_own_line():
+    text = "قال رحمه الله وجماع في قبل أو دبر ولو ناسيا أو مكرها أي أن الجماع يفطر"
+    doc = _page(text, "قال رحمه الله: {{وجماع في قبل أو دبر ولو ناسيا أو مكرها}}، أي أن الجماع يفطر.")
+    matn = doc["blocks"][1]
+    assert (matn["type"], matn["intro"], matn["j"] - matn["i"]) == ("matn", 3, 12)
+    assert doc["blocks"][2]["type"] == "para"
+
+
+def test_corrections_and_checked_places_close_a_doubt():
+    review = Review(fixes=[{"i": 1, "j": 2, "text": "جديدة", "old": "قديمة", "at": ""}], checked=[3], titles={"0": "بعد التعديل"})
+    doc = _page("كلمة قديمة ثم أخرى هنا", "كلمة قديمة ثم أخرى هنا.", review=review,
+                doubts=[Doubt(1, "two", ["س", "س"]), Doubt(3, "two", ["ص", "ص"]), Doubt(4, "two", ["ع", "ع"])])
+    assert doc["counts"]["doubts"] == 1 and doc["words"][1][0] == "قديمة"
+    assert doc["blocks"][0]["title"] == "بعد التعديل" and doc["blocks"][0]["basis"] == "owner"
+
+
+def test_quiet_words_are_only_stammers():
+    h = heard("في في الدرس ااا قال قال رسول الله لا حول")
+    assert quiet_words(h, set()) == [0, 3]
+    assert quiet_words(h, {0, 1, 2, 3}) == []
+
+
+# ---- the matn ---------------------------------------------------------------------------------------------------
+
+BOOK = """1- فَيَا سَائِلًا عَنْ مَنْهَجِ الْحَقِّ يَبْتَغِي    سُلُوكَ طَرِيقِ الْقَوْمِ حَقًّا وَيَسْعَدُ
+2- تَأَمَّلْ هَدَاكَ اللهُ مَا قَدْ نَظَمْتُهُ    تَأَمُّلَ مَنْ قَدْ كَانَ لِلْحَقِّ يَقْصِدُ"""
+
+
+def test_a_read_verse_gets_the_printed_wording():
+    book = MatnBook(BOOK)
+    hit = book.find("قال تأمل هداك الله ما قد نظمته تأمل من كان للحق يقصد".split())
+    assert hit and hit.lines == [["تَأَمَّلْ هَدَاكَ اللهُ مَا قَدْ نَظَمْتُهُ", "تَأَمُّلَ مَنْ قَدْ كَانَ لِلْحَقِّ يَقْصِدُ"]]
+    assert hit.differs == [{"book": "قَدْ", "heard": ""}]
+    assert book.find("وهذا كلام الشيخ في الشرح وليس من المتن".split()) is None
+
+
+# ---- quotes -----------------------------------------------------------------------------------------------------
+
+
+class NoGradings:
+    def of(self, unit_id, text):
+        return [{"grade": "ضعيف", "raw": "Da'if", "by": "الألباني", "work": "سنن أبي داود", "number": "1", "source": "x"}]
+
+
+def finding(i, j, book, *, type="HADITH", band="CANDIDATE", ref="سنن أبي داود (1)", segments=None):
+    return {"sourceType": type, "unitId": "AbiDawud:1", "displayRef": ref, "candidateRefs": [ref], "confidenceBand": band,
+            "wordStartIdx": i, "wordEndIdx": j - 1, "segments": segments or [[i, j]], "canonicalSegments": [book],
+            "canonicalText": book, "confidence": 0.8}
+
+
+def test_a_match_the_layout_did_not_see_is_only_a_maybe():
+    said = engine_words(heard("قال ليس من البر الصيام في السفر والله أعلم"))
+    f = [finding(1, 7, "لَيْسَ مِنَ الْبِرِّ الصَّوْمُ فِي السَّفَرِ")]
+    quotes, maybe = judge(f, said, set(), {}, NoGradings())
+    assert not quotes and len(maybe) == 1
+    quotes, maybe = judge(f, said, set(range(1, 7)), {}, NoGradings())
+    assert not maybe and quotes[0].weak
+    assert [(d["heard"], d["book"]) for d in quotes[0].differs] == [("الصيام", "الصَّوْمُ")]
+
+
+def test_the_mushafs_spelling_is_not_a_difference():
+    said = engine_words(heard("يا أيها الذين آمنوا كتب عليكم الصيام"))
+    f = [finding(0, 7, "يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟ كُتِبَ عَلَيْكُمُ ٱلصِّيَامُ", type="QURAN", band="VERIFIED", ref="البقرة: 183")]
+    quotes, _ = judge(f, said, set(), {}, NoGradings())
+    assert quotes[0].differs == [] and quotes[0].gradings == []
+
+
+def test_corrected_text_goes_to_the_engine_and_points_back():
+    h = heard("من صام رمضان ايمانا […] غفر له")
+    said = engine_words(h, [{"i": 3, "j": 4, "text": "إيمانا واحتسابا", "old": "ايمانا", "at": ""}])
+    assert [w["word"] for w in said.words] == ["من", "صام", "رمضان", "إيمانا", "واحتسابا", "غفر", "له"]
+    assert said.owner == [0, 1, 2, 3, 3, 5, 6]
+
+
+@pytest.mark.parametrize(("raw", "arabic"), [
+    ("Da’if", "ضعيف"), ("Hasan Sahih", "حسن صحيح"), ("Da'if in chain", "ضعيف الإسناد"), ("Sahih li ghairih", "صحيح لغيره"),
+    ("Maudu (fabricated)", "موضوع"), ("Sahih, Sahih", "صحيح"), ("1: Da'if 2: Sahih", "1: Da'if 2: Sahih")])
+def test_a_grade_is_translated_only_when_all_of_it_is_known(raw, arabic):
+    assert arabic_grade(raw) == arabic
+
+
+def test_weak():
+    assert is_weak([{"grade": "ضعيف الإسناد"}]) and is_weak([{"grade": "1: Da'if 2: Sahih"}])
+    assert not is_weak([{"grade": "حسن صحيح"}, {"grade": "صحيح"}])

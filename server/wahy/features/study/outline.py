@@ -1,0 +1,115 @@
+"""The lesson's table of contents, made in one request over the whole text.
+
+    sections = make_outline(heard, models)       # [Section(i=0, j=420, kind="sharh", level=1, title="…", …), …]
+
+The model sees numbered lines that end where sentences end, and answers with the line each section starts on. So a
+section can never cut a sentence, and the titles are its only words: they are shown as machine-made.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from wahy.core.ai.types import AiError
+from wahy.features.study.listen import Heard
+from wahy.features.study.models import ModelPool
+from wahy.features.study.text import clock
+
+log = logging.getLogger("wahy.study")
+
+KINDS = ("matn", "sharh", "question", "aside")
+
+PROMPT = """You build the table of contents of one spoken Arabic Islamic lesson from its automatic transcript, given as \
+numbered lines [n mm:ss]. The lesson may explain a book (then a matn passage or some lines of a poem are read aloud, and \
+the sheikh explains them phrase by phrase), or it may be a free lecture or a khutbah with no book.
+Return JSON: {"sections":[{"start":n,"kind":"matn|sharh|question|aside","level":1|2|3,"title":"","basis":"spoken|machine"}]} \
+in order, covering every line from 0 to the end (a section ends where the next one starts).
+- "matn": ONLY lines where a passage of the book itself is read aloud continuously, before it is explained. Its title: the \
+topic of the passage. If no book is read, never use it.
+- "sharh": the sheikh's own talk. Start a new section when the topic really changes (about every 2 to 5 minutes), never in \
+the middle of a point. Level 1 = a chapter or a main part, 2 = a topic in it, 3 = a sub-topic. Do not skip a level.
+- "title": a neutral topic of at most 7 words, using words that occur in the section. Never a ruling: write "حكم صيام \
+المسافر", not "جواز صيام المسافر". Never the same title twice.
+- "basis": "spoken" only if the speaker announces the title in these words.
+- "question": a question from the audience with its answer; "aside": talk outside the lesson (greetings to the hosts, \
+announcements)."""
+
+
+@dataclass
+class Section:
+    i: int                     # first word
+    j: int                     # one past the last word
+    kind: str
+    level: int
+    title: str
+    basis: str                 # spoken | machine
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def sentence_lines(heard: list[Heard], least: int = 8, most: int = 26) -> list[tuple[int, int]]:
+    """The text cut into lines [i, j) of `least` to `most` words that end at a sentence end when there is one."""
+    lines: list[tuple[int, int]] = []
+    start = 0
+    for i, h in enumerate(heard):
+        n = i + 1 - start
+        ends = h.w[-1:] in ".؟!" and not h.w.endswith("...")
+        if (n >= least and ends) or n >= most:
+            lines.append((start, i + 1))
+            start = i + 1
+    if start < len(heard):
+        lines.append((start, len(heard)))
+    return lines
+
+
+def make_outline(heard: list[Heard], models: ModelPool, *, title: str = "") -> list[Section]:
+    """The sections of the lesson. When no model can be asked, one section holds everything."""
+    lines = sentence_lines(heard)
+    text = "\n".join(f"[{n} {clock(heard[i].s)}] {' '.join(h.w for h in heard[i:j])}" for n, (i, j) in enumerate(lines))
+    head = f"The lesson's name: {title}\n" if title else ""
+    try:
+        reply = models.ask("outline", prompt=head + text, system=PROMPT, json_reply=True, max_output_tokens=24000)
+        return read_outline(json.loads(reply.text), lines, len(heard))
+    except (AiError, ValueError) as e:
+        log.warning("no outline: %s", e)
+        if isinstance(e, AiError):
+            raise
+        return [Section(0, len(heard), "sharh", 1, "", "machine")]
+
+
+def read_outline(data: Any, lines: list[tuple[int, int]], n_words: int) -> list[Section]:
+    rows = data.get("sections") if isinstance(data, dict) else data
+    starts: dict[int, dict[str, Any]] = {}
+    for r in rows if isinstance(rows, list) else []:
+        try:
+            line = int(r["start"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 0 <= line < len(lines) and line not in starts:
+            starts[line] = r
+    if not starts:
+        return [Section(0, n_words, "sharh", 1, "", "machine")]
+    order = sorted(starts)
+    if order[0] != 0:
+        starts[0] = starts.pop(order[0])
+        order[0] = 0
+    out: list[Section] = []
+    level_before = 0
+    for k, line in enumerate(order):
+        r = starts[line]
+        i = lines[line][0]
+        j = lines[order[k + 1]][0] if k + 1 < len(order) else n_words
+        kind = r.get("kind") if r.get("kind") in KINDS else "sharh"
+        try:
+            level = min(3, max(1, int(r.get("level") or 1)))
+        except (TypeError, ValueError):
+            level = 2
+        level = min(level, level_before + 1)
+        level_before = level
+        title = " ".join(str(r.get("title") or "").split())[:90].strip(" .:،")
+        out.append(Section(i, j, kind, level, title, "spoken" if r.get("basis") == "spoken" else "machine"))
+    return out
