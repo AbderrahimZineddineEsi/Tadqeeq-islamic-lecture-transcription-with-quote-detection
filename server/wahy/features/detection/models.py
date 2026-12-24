@@ -22,7 +22,7 @@ class Finding(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     lecture_id: Mapped[int] = mapped_column(ForeignKey("lectures.id", ondelete="CASCADE"))
     idx: Mapped[int]                                   # order within the lecture, as the engine returned them
-    engine: Mapped[str] = mapped_column(String(16))     # the engine choice: v3, v4, v5, v5:loose
+    engine: Mapped[str] = mapped_column(String(16))     # the engine choice: v3, v4, v5, v5:loose, v6, v6:loose
     source_type: Mapped[str] = mapped_column(String(16))  # QURAN | HADITH | ADHKAR | CUSTOM
     unit_id: Mapped[str | None]
     display_ref: Mapped[str | None]

@@ -1,8 +1,8 @@
 import { useI18n, type MessageKey } from "../../shell/i18n";
 import { useDetectionSettings, useUpdateDetectionSettings } from "../corpora/api";
 
-// Brand-free technical names, never translated: the engine versions the old app offered (F-011).
-const ENGINES = ["v5", "v5:loose", "v4", "v3"];
+// Brand-free technical names, never translated: the engine versions the old app offered (F-011), and v6.
+const ENGINES = ["v6", "v6:loose", "v5", "v5:loose", "v4", "v3"];
 // F-012: the old app's four choices (its values, which the engine reads)
 const QIRAAT = ["AUTO", "hafs", "warsh", "qaloon"];
 

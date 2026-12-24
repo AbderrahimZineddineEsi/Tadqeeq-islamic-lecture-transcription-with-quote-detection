@@ -8,8 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wahy.core.jobs import JobSnapshot
 
-# "v3", "v4", "v5" or "v5:loose" (the old app's engine choice)
-EngineChoice = Annotated[str, StringConstraints(pattern=r"^v[345](:loose)?$")]
+# "v3", "v4", "v5", "v5:loose" (the old app's engine choice), "v6", or "v6:loose" (also the findings that need a check)
+EngineChoice = Annotated[str, StringConstraints(pattern=r"^v[3456](:loose)?$")]
 Qiraah = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_]{1,32}$")]
 
 

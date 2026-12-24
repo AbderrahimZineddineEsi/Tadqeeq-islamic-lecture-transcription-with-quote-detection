@@ -81,6 +81,8 @@ export function matcherFor(options: DetectOptions): Matcher {
     cache.delete(key); // re-insert: the Map's order is the least recently used first
   } else {
     matcher = buildMatcher(corpus, engine, profile, qiraat, adhkar.map((x) => ({ ...x })), customQuotes, v5);
+    // v6 holds the word index of every text: one at a time
+    if (engine === "v6") for (const k of [...cache.keys()]) if (JSON.parse(k)[0] === "v6") cache.delete(k);
     if (cache.size >= MAX_MATCHERS_PER_CORPUS) cache.delete(cache.keys().next().value!);
   }
   cache.set(key, matcher);
