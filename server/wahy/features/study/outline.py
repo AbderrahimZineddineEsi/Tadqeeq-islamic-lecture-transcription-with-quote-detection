@@ -8,12 +8,11 @@ section can never cut a sentence, and the titles are its only words: they are sh
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from wahy.core.ai.types import AiError
+from wahy.core.ai.types import AiError, parse_model_json
 from wahy.features.study.listen import Heard
 from wahy.features.study.models import ModelPool
 from wahy.features.study.text import clock
@@ -74,17 +73,14 @@ def make_outline(heard: list[Heard], models: ModelPool, *, title: str = "") -> l
     head = f"The lesson's name: {title}\n" if title else ""
     tried: set[str] = set()
     for _ in range(3):
-        reply = models.ask("outline", prompt=head + text, system=PROMPT, json_reply=True, max_output_tokens=32000,
-                           avoid=tried)
+        # not in Gemini's JSON mode: 3 Flash breaks off in the middle there, and finishes in plain text (measured)
+        reply = models.ask("outline", prompt=head + text, system=PROMPT, max_output_tokens=32000, avoid=tried)
         tried.add(reply.model)
-        try:
-            sections = read_outline(json.loads(reply.text), lines, len(heard))
-            if reply.complete and any(s.title for s in sections):
-                return sections
-            why = "it is cut off" if not reply.complete else "it names no section"
-        except ValueError as e:
-            why = str(e)
-        log.warning("outline: the reply of %s can't be used: %s", reply.model, why)
+        sections = read_outline(parse_model_json(reply.text), lines, len(heard)) if reply.complete else []
+        if any(s.title for s in sections):
+            return sections
+        log.warning("outline: the reply of %s can't be used: %s", reply.model,
+                    "it names no section" if reply.complete else "it is cut off")
     raise AiError("three models gave no usable table of contents; press continue to try again")
 
 

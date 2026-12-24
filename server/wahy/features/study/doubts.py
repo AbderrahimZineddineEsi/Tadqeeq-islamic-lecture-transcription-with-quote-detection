@@ -145,7 +145,7 @@ def read_for_suspects(heard: list[Heard], models: ModelPool, *, per_line: int = 
     lines = [words[i:i + per_line] for i in range(0, len(words), per_line)]
     prompt = "\n".join(f"{n}: {' '.join(line)}" for n, line in enumerate(lines))
     try:
-        reply = models.ask("reader", prompt=prompt, system=READER_PROMPT, json_reply=True, max_output_tokens=32000)
+        reply = models.ask("reader", prompt=prompt, system=READER_PROMPT, max_output_tokens=32000)
     except AiError as e:
         log.warning("no reading check: %s", e)
         return []
