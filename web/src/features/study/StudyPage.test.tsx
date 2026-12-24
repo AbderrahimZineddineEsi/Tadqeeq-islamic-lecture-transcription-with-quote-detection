@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeServer, json, renderApp } from "../../test/render";
@@ -11,6 +11,7 @@ beforeEach(() => {
   window.localStorage.setItem("wahy.lang", "en");
   played.length = 0;
   Element.prototype.scrollIntoView = vi.fn();
+  window.scrollBy = vi.fn() as typeof window.scrollBy;
   vi.spyOn(window.HTMLMediaElement.prototype, "play").mockImplementation(async function (this: HTMLMediaElement) {
     played.push(this.currentTime);
   });
@@ -100,4 +101,37 @@ test("a link starts a tafrigh", async () => {
   await userEvent.type(screen.getByLabelText("Sheikh"), "فلان");
   await userEvent.click(start);
   await waitFor(() => expect(calls.find((c) => c.path === "/api/study/link")?.body).toEqual({ url: "https://youtu.be/abc", title: null, sheikh: "فلان", whisper: "auto" }));
+});
+
+test("the text follows the sound, stops when the reader scrolls away, and comes back on request", async () => {
+  server();
+  renderApp("/study/5");
+  await userEvent.click((await screen.findAllByRole("button", { name: "Play from 0:09" }))[0]!);
+  const back = { name: "Back to where the sheikh is" };
+  expect(document.querySelector("[data-w].now")?.getAttribute("data-w")).toBe("9");
+  expect(screen.queryByRole("button", back)).toBeNull();
+  fireEvent.wheel(document.querySelector(".study-text")!);
+  vi.mocked(window.scrollBy).mockClear();
+  const audio = document.querySelector("audio")!;
+  audio.currentTime = 15;
+  fireEvent.timeUpdate(audio);
+  expect(document.querySelector("[data-w].now")?.getAttribute("data-w")).toBe("15");
+  expect(window.scrollBy).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", back));
+  expect(window.scrollBy).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", back)).toBeNull();
+});
+
+test("following along puts the video on top, at the same place", async () => {
+  server((method, path) => (method === "GET" && path === "/api/study/5" ? json({ ...page, study: { ...page.study, has_video: true } }) : undefined));
+  renderApp("/study/5");
+  await screen.findByRole("checkbox", { name: "Follow along" });
+  document.querySelector("audio")!.currentTime = 12;
+  await userEvent.click(screen.getByRole("checkbox", { name: "Follow along" }));
+  const video = document.querySelector<HTMLVideoElement>(".study.watch .study-stage video")!;
+  fireEvent.loadedMetadata(video);
+  expect(video.currentTime).toBe(12);
+  expect(document.body).toHaveClass("study-watching");
+  await userEvent.click(screen.getByRole("checkbox", { name: "Follow along" }));
+  expect(document.body).not.toHaveClass("study-watching");
 });

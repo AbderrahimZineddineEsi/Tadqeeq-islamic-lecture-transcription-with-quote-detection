@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "../../shell/i18n";
 import { readStored, writeStored } from "../../shell/storage";
 import { audioUrl, videoUrl } from "./api";
@@ -9,15 +10,15 @@ const SPEED_KEY = "wahy.study-speed";
 
 export type PlayerHandle = { playFrom: (seconds: number) => void; toggle: () => void };
 
-/** The lesson's sound (or its video), kept at the bottom of the page. `onTime` hears about the position a few times a
+/** The lesson's sound, kept at the bottom of the page; its video shows in `stage`. `onTime` hears about the position a few times a
  *  second; the page moves its own highlight, so playing never re-renders the text. */
-export function Player({ id, hasVideo, duration, handle, onTime, follow, onFollow }: {
+export function Player({ id, hasVideo, duration, handle, onTime, follow, onFollow, stage, watch, onWatch, video, onVideo, onTools }: {
   id: number; hasVideo: boolean; duration: number; handle: React.MutableRefObject<PlayerHandle | null>;
   onTime: (seconds: number) => void; follow: boolean; onFollow: (on: boolean) => void;
+  stage: HTMLElement | null; watch: boolean; onWatch: (on: boolean) => void; video: boolean; onVideo: (on: boolean) => void; onTools: () => void;
 }) {
   const { t } = useI18n();
   const media = useRef<HTMLVideoElement & HTMLAudioElement>(null);
-  const [video, setVideo] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const [speed, setSpeed] = useState(() => Number(readStored(SPEED_KEY)) || 1);
@@ -41,10 +42,12 @@ export function Player({ id, hasVideo, duration, handle, onTime, follow, onFollo
     toggle: () => (media.current?.paused ? void media.current.play() : media.current?.pause()),
   };
 
-  function swap() {
+  /** Sound and video are two elements: the other one goes on from the same place. */
+  function show(on: boolean) {
+    if (on === video) return;
     const el = media.current;
     resume.current = { at: el?.currentTime ?? 0, play: el ? !el.paused : false };
-    setVideo(!video);
+    onVideo(on);
   }
 
   const shared = {
@@ -69,7 +72,7 @@ export function Player({ id, hasVideo, duration, handle, onTime, follow, onFollo
   };
   return (
     <div className="study-player" role="group" aria-label={t("study.player")}>
-      {video ? <video key="video" {...shared} src={videoUrl(id)} className="study-video" playsInline /> : <audio key="audio" {...shared} src={audioUrl(id)} />}
+      {video ? stage && createPortal(<video key="video" {...shared} src={videoUrl(id)} className="study-video" playsInline onClick={() => handle.current?.toggle()} />, stage) : <audio key="audio" {...shared} src={audioUrl(id)} />}
       <button className="btn primary !w-[92px]" onClick={() => handle.current?.toggle()}>{t(playing ? "study.pause" : "study.play")}</button>
       <button className="iconbtn mono" aria-label={t("study.back10")} title={t("study.back10")} onClick={() => go(now - 10, playing)}>10−</button>
       <span className="mono text-s" dir="ltr">{clock(now)} / {clock(duration)}</span>
@@ -80,7 +83,9 @@ export function Player({ id, hasVideo, duration, handle, onTime, follow, onFollo
         ))}
       </select>
       <label className="switch"><input type="checkbox" checked={follow} onChange={(e) => onFollow(e.target.checked)} />{t("study.follow")}</label>
-      {hasVideo && <label className="switch"><input type="checkbox" checked={video} onChange={swap} />{t("study.video")}</label>}
+      {hasVideo && <label className="switch"><input type="checkbox" checked={video} onChange={() => show(!video)} />{t("study.video")}</label>}
+      <label className="switch"><input type="checkbox" checked={watch} onChange={(e) => (hasVideo && e.target.checked && show(true), onWatch(e.target.checked))} />{t("study.watch")}</label>
+      {watch && <button className="btn small" onClick={onTools}>{t("study.tab.contents")}</button>}
     </div>
   );
 }

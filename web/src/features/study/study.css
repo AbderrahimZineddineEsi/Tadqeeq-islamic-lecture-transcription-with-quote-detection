@@ -68,7 +68,7 @@
   width: 100%;
   margin-inline: auto;
   font-family: var(--font-read);
-  font-size: 1.22rem;
+  font-size: calc(1.22rem * var(--study-size, 1));
   line-height: 2.05;
 }
 .study-block {
@@ -438,4 +438,72 @@
   .study-edit {
     opacity: 1;
   }
+}
+
+/* ---- following along with the video: video on top, text under it, nothing else (half a tablet screen is enough) ---- */
+.study-stage {
+  display: contents;
+}
+.study-back {
+  position: fixed;
+  z-index: 16;
+  bottom: 76px;
+  left: 50%;
+  box-shadow: var(--wahy-shadow);
+  transform: translateX(-50%);
+}
+body.study-watching .appbar {
+  display: none;
+}
+body.study-watching main {
+  padding: 0;
+}
+.study.watch {
+  display: block;
+  padding-bottom: 45vh;
+}
+.study.watch .study-stage {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: block;
+  background: var(--wahy-stage);
+}
+.study.watch .study-video {
+  position: static;
+  display: block;
+  width: 100%;
+  max-height: 38vh;
+  margin: 0 auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+.study.watch .study-head,
+.study.watch .study-text {
+  padding-inline: 14px;
+}
+.study.watch .study-head {
+  padding-top: 10px;
+}
+.study.watch .study-side {
+  display: none;
+}
+.study.watch.tools .study-side {
+  position: fixed;
+  z-index: 14;
+  inset-inline: 10px;
+  top: auto;
+  bottom: 70px;
+  display: flex;
+  max-height: 55vh;
+  box-shadow: var(--wahy-shadow);
+}
+.study.watch .study-player {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.study.watch .study-player input[type="range"] {
+  min-width: 110px;
 }

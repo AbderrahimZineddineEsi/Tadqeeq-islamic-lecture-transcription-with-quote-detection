@@ -1,11 +1,12 @@
 import "./study.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useI18n, type MessageKey } from "../../shell/i18n";
 import { readStored, writeStored } from "../../shell/storage";
 import { EXPORTS, exportUrl, useChangeStudy, useStudyPage, type StudyPageData } from "./api";
 import { BlockView, type BlockContext } from "./Blocks";
-import { shownWords, wordAt, type Block, type Doc, type Doubt } from "./doc";
+import { shownWords, type Block, type Doc, type Doubt } from "./doc";
+import { useFollow } from "./follow";
 import { Player, type PlayerHandle } from "./Player";
 import { SelectionBar } from "./SelectionBar";
 import { ContentsPanel, DoubtsPanel, MatnPanel, QuotesPanel } from "./SidePanels";
@@ -14,6 +15,9 @@ const TABS = ["contents", "doubts", "quotes", "matn"] as const;
 type Tab = (typeof TABS)[number];
 const FOLLOW_KEY = "wahy.study-follow";
 const LITERAL_KEY = "wahy.study-literal";
+const WATCH_KEY = "wahy.study-watch";
+const SIZE_KEY = "wahy.study-size";
+const SIZES = [0.9, 1, 1.15, 1.3, 1.5, 1.75];
 const BEFORE_DOUBT_S = 4;                    // start a little before the word, to hear it in its sentence
 
 export function StudyPage() {
@@ -36,17 +40,24 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
   const [doubt, setDoubt] = useState<Doubt | null>(null);
   const [follow, setFollow] = useState(() => readStored(FOLLOW_KEY) !== "no");
   const [literal, setLiteral] = useState(() => readStored(LITERAL_KEY) === "yes");
-  const followRef = useRef(follow);
-  followRef.current = follow;
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const [watch, setWatch] = useState(() => readStored(WATCH_KEY) === "yes");
+  const [video, setVideo] = useState(() => watch && study.has_video);
+  const [tools, setTools] = useState(false);
+  const [size, setSize] = useState(() => (SIZES.includes(Number(readStored(SIZE_KEY))) ? Number(readStored(SIZE_KEY)) : 1));
+  const { onTime, away, back } = useFollow(text, doc, follow);
 
   const shown = useMemo(() => shownWords(doc), [doc]);
   const doubts = useMemo(() => new Map(doc.doubts.filter((d) => d.state === "open" && d.kind !== "skipped").map((d) => [d.i, d])), [doc]);
-  const play = useCallback((seconds: number) => player.current?.playFrom(seconds), []);
+  const play = useCallback((seconds: number) => {
+    player.current?.playFrom(seconds);
+    back();
+  }, [back]);
   const hearDoubt = useCallback((d: Doubt) => {
     setDoubt(d);
     setTab("doubts");
-    player.current?.playFrom(d.t - BEFORE_DOUBT_S);
-  }, []);
+    play(d.t - BEFORE_DOUBT_S);
+  }, [play]);
   const toggleQuote = useCallback((q: string) => setOpenQuote((old) => (old === q ? null : q)), []);
   const changeAsync = change.mutate;
   const retitle = useCallback(
@@ -61,27 +72,19 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
     [doc, shown, doubts, literal, openQuote, toggleQuote, play, hearDoubt, retitle],
   );
 
-  // The highlight moves by hand, outside React: the page has thousands of words and this runs four times a second.
-  const lit = useRef<{ word: Element | null; block: Element | null }>({ word: null, block: null });
-  const onTime = useCallback((seconds: number) => {
-    const root = text.current;
-    if (!root) return;
-    const k = wordAt(doc.words, seconds);
-    const block = [...root.querySelectorAll<HTMLElement>("[data-from]")].find((b) => Number(b.dataset.from) <= k && k < Number(b.dataset.to)) ?? null;
-    const word = block?.querySelector(`[data-w="${k}"]`) ?? null;
-    if (word !== lit.current.word) {
-      lit.current.word?.classList.remove("now");
-      word?.classList.add("now");
-      lit.current.word = word;
-    }
-    if (block === lit.current.block) return;
-    lit.current.block?.classList.remove("now");
-    block?.classList.add("now");
-    lit.current.block = block;
-    if (followRef.current) block?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [doc]);
+  // following along: the app's own header goes away, the video stays on top and the text runs under it
+  useEffect(() => {
+    document.body.classList.toggle("study-watching", watch);
+    return () => document.body.classList.remove("study-watching");
+  }, [watch]);
+  function resize(step: number) {
+    const next = SIZES[Math.min(SIZES.length - 1, Math.max(0, SIZES.indexOf(size) + step))]!;
+    setSize(next);
+    writeStored(SIZE_KEY, String(next));
+  }
 
   function goTo(elementId: string) {
+    setTools(false);
     document.getElementById(elementId)?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
   function goToWord(k: number) {
@@ -100,7 +103,8 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
   }, []);
 
   return (
-    <div className="study">
+    <div className={`study${watch ? " watch" : ""}${tools ? " tools" : ""}`} style={{ "--study-size": size } as CSSProperties}>
+      <div className="study-stage" ref={setStage} />
       <header className="study-head">
         <div className="row">
           <Link className="text-s text-accent hover:underline" to="/study">{t("study.back")}</Link>
@@ -109,6 +113,8 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
             <input type="checkbox" checked={literal} onChange={(e) => (setLiteral(e.target.checked), writeStored(LITERAL_KEY, e.target.checked ? "yes" : "no"))} />
             {t("study.literal")}
           </label>
+          <button className="btn small" disabled={size === SIZES[0]} aria-label={t("study.smaller")} title={t("study.smaller")} onClick={() => resize(-1)}>ا−</button>
+          <button className="btn small" disabled={size === SIZES.at(-1)} aria-label={t("study.larger")} title={t("study.larger")} onClick={() => resize(1)}>ا+</button>
           <a className="btn small" href={exportUrl(id, "print")} target="_blank" rel="noreferrer">{t("study.print")}</a>
           {EXPORTS.map((form) => (
             <a key={form} className="btn small" href={exportUrl(id, form)} download>{t(`study.export.${form}`)}</a>
@@ -147,7 +153,9 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
       </aside>
 
       <SelectionBar root={text} doc={doc} shown={shown} onPlay={play} onFix={(i, j, words) => change.mutate({ kind: "fix", i, j, text: words })} />
-      <Player id={id} hasVideo={study.has_video} duration={doc.info.duration ?? 0} handle={player} onTime={onTime} follow={follow} onFollow={(on) => (setFollow(on), writeStored(FOLLOW_KEY, on ? "yes" : "no"))} />
+      {away && <button className="btn primary study-back" onClick={back}>{t("study.backToSheikh")}</button>}
+      <Player id={id} hasVideo={study.has_video} duration={doc.info.duration ?? 0} handle={player} onTime={onTime} follow={follow} onFollow={(on) => (setFollow(on), writeStored(FOLLOW_KEY, on ? "yes" : "no"))}
+        stage={stage} watch={watch} onWatch={(on) => (setWatch(on), setTools(false), writeStored(WATCH_KEY, on ? "yes" : "no"))} video={video} onVideo={setVideo} onTools={() => setTools(!tools)} />
     </div>
   );
 }

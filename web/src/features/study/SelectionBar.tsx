@@ -2,6 +2,17 @@ import { useEffect, useState, type RefObject } from "react";
 import { useI18n } from "../../shell/i18n";
 import { citation, textOf, type Doc, type Shown } from "./doc";
 
+/** The browser's clipboard needs https; a tablet on the home network opens the app without it. */
+function copyText(text: string) {
+  if (navigator.clipboard) return void navigator.clipboard.writeText(text);
+  const area = document.createElement("textarea");
+  area.value = text;
+  document.body.append(area);
+  area.select();
+  document.execCommand("copy");
+  area.remove();
+}
+
 type Chosen = { i: number; j: number; x: number; y: number };
 const MOST_WORDS_TO_FIX = 60;
 
@@ -48,7 +59,7 @@ export function SelectionBar({ root, doc, shown, onPlay, onFix }: {
       {draft === null ? (
         <>
           <button className="btn small ghost" onClick={() => (onPlay(doc.words[i]?.[1] ?? 0), close())}>{t("study.playHere")}</button>
-          <button className="btn small ghost" onClick={() => (void navigator.clipboard?.writeText(citation(doc, shown, i, j)), close())}>{t("study.copySource")}</button>
+          <button className="btn small ghost" onClick={() => (copyText(citation(doc, shown, i, j)), close())}>{t("study.copySource")}</button>
           {j - i <= MOST_WORDS_TO_FIX && <button className="btn small ghost" onClick={() => setDraft(textOf(shown, i, j))}>{t("study.correct")}</button>}
         </>
       ) : (
