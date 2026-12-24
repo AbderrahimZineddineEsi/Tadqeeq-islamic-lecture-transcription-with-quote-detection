@@ -188,18 +188,31 @@ import { SURAH_NAMES_AR, SURAH_NAME_TO_NUM, computeTokenIoU } from "./shared.js"
       return s;
     }
 
+    const ASSIMILATED = new Set([
+      "ان|لا|الا", "وان|لا|والا", "فان|لا|فالا",
+      "من|ما|مما", "عن|ما|عما", "من|من|ممن", "عن|من|عمن",
+      "ان|ما|اما", "وان|ما|واما", "فان|لم|فالم"
+    ]);
+    // the alignment asks about the same two words for a whole row of targets, so the last pair is remembered
+    let fusedOf1 = null, fusedOf2 = null, fusedNorm = "", fusedStripped = "";
+    const strippedTargets = new Map();
+
     function isFusedTwoToOneMatch(w1, w2, target) {
       if (!w1 || !w2 || !target) return false;
-      const fused = normalizeArabic(w1 + w2);
-      if (fused === target) return true;
-      if (target.length >= 3 && stripMedialAlefs(fused) === stripMedialAlefs(target)) return true;
-      const key = `${w1}|${w2}|${target}`;
-      const assimilated = new Set([
-        "ان|لا|الا", "وان|لا|والا", "فان|لا|فالا",
-        "من|ما|مما", "عن|ما|عما", "من|من|ممن", "عن|من|عمن",
-        "ان|ما|اما", "وان|ما|واما", "فان|لم|فالم"
-      ]);
-      return assimilated.has(key);
+      if (w1 !== fusedOf1 || w2 !== fusedOf2) {
+        fusedOf1 = w1; fusedOf2 = w2;
+        fusedNorm = normalizeArabic(w1 + w2); fusedStripped = stripMedialAlefs(fusedNorm);
+      }
+      if (fusedNorm === target) return true;
+      if (target.length >= 3) {
+        let t = strippedTargets.get(target);
+        if (t === undefined) {
+          if (strippedTargets.size > 200000) strippedTargets.clear();
+          strippedTargets.set(target, (t = stripMedialAlefs(target)));
+        }
+        if (fusedStripped === t) return true;
+      }
+      return target.length <= 4 && ASSIMILATED.has(`${w1}|${w2}|${target}`);
     }
 
     function stripProclitic(word) {

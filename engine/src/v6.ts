@@ -1,0 +1,258 @@
+// Engine v6. It keeps everything engine v5 finds and adds a second, more tolerant search (v6-finder.ts), then judges
+// every candidate of both with one trained decision step (v6-model.ts) in place of v5's fixed thresholds.
+//
+// The findings have v5's shape, so the app, Laya, the captions and the exports work unchanged. New fields:
+//   probability  0..1, how sure the decision step is
+//   needsCheck   true for the doubtful ones, returned only by the profile "loose": show them as "please check"
+import { QuotationMatcherJS, QIRAAT_AR_NAME, tokenizeText } from "./v3.js";
+import { WahyEngineV5 } from "./v5.js";
+import { Finder, type Proposal } from "./v6-finder.ts";
+import { DecisionModel } from "./v6-model.ts";
+import { Speech } from "./v6-speech.ts";
+
+type Any = any; // v5's units, results and findings are untyped
+type Kind = "QURAN" | "HADITH"; // adhkar are judged as hadiths
+
+export interface Candidate {
+  kind: Kind;
+  unit: Any;
+  s: number; e: number;      // first and last token
+  x: Proposal;
+  v5: Any | null;            // v5's group for the same words, accepted or not
+  features: number[];
+  p: number;
+}
+
+/** What the decision step looks at, in the order of `featuresOf`. */
+export const FEATURES = [
+  "raw", "runCost", "exactCost", "rawPerWord", "matched", "exact", "run", "content", "fuzzy", "fuzzyShare", "gaps",
+  "mismatches", "topShare", "density", "coverage", "unitLength", "fromStart", "isQuran", "rawPerToken", "runShare",
+  "exactShare", "whole", "homes", "beaten", "otherKind", "verseShare", "verseSeen",
+  "cue", "hadithWord", "honorific", "said", "quranWord", "cueNear",
+  "v5Pass", "v5Score", "v5Ratio", "v5SameUnit", "v5Coverage", "v5Run", "v5Content",
+] as const;
+
+const HADITH_WORDS = new Set("حديث الحديث بحديث لحديث حديثي وحديث احاديث روايه الروايه لفظ".split(" "));
+const SAID = new Set("قال يقول قول بقول لقول قوله بقوله لقوله وقال فقال ويقول كقول وقوله الرسول النبي نبينا".split(" "));
+const QURAN_WORDS = new Set("تعالي وعلا وجل سبحانه الايه ايه القران".split(" "));
+const BOOKS = ["Bukhari", "Muslim", "AbiDawud", "Tirmidhi", "Nasai", "IbnMajah", "Muwatta", "Nawawi40", "Qudsi40"];
+const FAR = 12;
+
+const Base = WahyEngineV5 as Any;
+
+export class WahyEngineV6 extends Base {
+  constructor(quran: unknown[], hadiths: unknown[], params: Record<string, unknown> = {}, adhkar?: unknown[], outside?: unknown[]) {
+    super(quran, hadiths, { ...params, v5Profile: "normal" }, adhkar, outside);
+    this.withDoubtful = params.v5Profile === "loose";
+    this.speech = new Speech();
+    this.finder = new Finder(this.unitList, this.speech);
+    this.model = null;
+  }
+
+  detect(transcript: string): Any[] {
+    const tokens = tokenizeText(transcript);
+    if (tokens.length < 2) return [];
+    const words: string[] = tokens.map((t: Any) => t.norm);
+    const all: Candidate[] = this.candidates(transcript, words);
+    this.model ??= new DecisionModel(FEATURES);
+    for (const c of all) c.p = this.model.probability(c.features);
+    return this.select(all, tokens, words);
+  }
+
+  /** Every place that may be a quote, from both searches, with its measurements. */
+  candidates(transcript: string, words: string[]): Candidate[] {
+    super.detect(transcript);
+    const groups: Any[] = (this.lastGroups ?? []).filter((g: Any) => g.ev);
+    const proposals: Proposal[] = this.finder.propose(words);
+    // what only v5 saw gets the same measurements
+    for (const g of groups) {
+      const t = g.ev.t0;
+      if (proposals.some((x) => x.unit === t.unit.idx && first(x) < t.tEnd && last(x) >= t.tStart)) continue;
+      if (!g.ev.pass && g.ev.S < 0.6 * g.ev.th.cand) continue;
+      const x = t.unit.normWords.length <= 1200 ? this.finder.compare(t.unit.idx, words, t.tStart, t.tEnd - 1) : null;
+      if (x && first(x) < t.tEnd && last(x) >= t.tStart) proposals.push(x);
+      else if (g.ev.pass) proposals.push(fromV5(t));
+    }
+    const all = proposals.map((x): Candidate => {
+      const unit = this.unitList[x.unit];
+      return { kind: unit.sourceType === "QURAN" ? "QURAN" : "HADITH", unit, s: first(x), e: last(x), x, v5: null, features: [], p: 0 };
+    });
+    all.sort((a, b) => a.s - b.s);
+    const longest = all.reduce((m, c) => Math.max(m, c.e - c.s), 0);
+    for (const c of all) c.v5 = bestGroup(groups, c);
+    all.forEach((c, i) => {
+      // the candidates that explain the same words
+      let homes = 0, best = 0, other = 0;
+      for (let k = i; k >= 0 && all[k].s >= c.s - longest; k--) weigh(all[k]);
+      for (let k = i + 1; k < all.length && all[k].s <= c.e; k++) weigh(all[k]);
+      function weigh(o: Candidate): void {
+        if (o === c || shared(o, c) < 0.6) return;
+        if (o.kind !== c.kind) { other = Math.max(other, o.x.raw); return; }
+        if (o.x.raw >= 0.9 * c.x.raw) homes++;
+        best = Math.max(best, o.x.raw);
+      }
+      c.features = this.featuresOf(c, words, homes, best, other);
+    });
+    return all;
+  }
+
+  featuresOf(c: Candidate, words: string[], homes: number, best: number, other: number): number[] {
+    const { x, unit, s, e } = c, n = e - s + 1, quran = c.kind === "QURAN", m = Math.max(1, x.matched);
+    const near = [FAR, FAR, FAR, FAR];
+    for (let k = 1; k < FAR && s - k >= 0; k++) {
+      const w = words[s - k];
+      if (HADITH_WORDS.has(w)) near[0] = Math.min(near[0], k);
+      if (w === "وسلم" || w === "والسلام") near[1] = Math.min(near[1], k);
+      if (SAID.has(w)) near[2] = Math.min(near[2], k);
+      if (QURAN_WORDS.has(w)) near[3] = Math.min(near[3], k);
+    }
+    const listed = (QuotationMatcherJS.prototype as Any)._hasCitationCue(words, s, quran ? "QURAN" : "HADITH", e + 1);
+    const cue = quran ? Number(listed || this._qawlCue(words, s)) : Math.max(Number(listed), this._hadithCueStrength(words, s, e + 1));
+    const { verseShare, verseSeen } = quran ? this.finder.verseUse(words, s, e) : { verseShare: 0, verseSeen: 0 };
+    const v = c.v5?.ev, t = v?.t0;
+    return [
+      x.raw, x.runCost, x.exactCost, x.raw / m, x.matched, x.exact, x.run, x.content, x.fuzzy, x.fuzzy / m, x.gaps,
+      x.mismatches, x.top / Math.max(1, x.raw), x.matched / n, x.matched / unit.normWords.length, Math.min(60, unit.normWords.length),
+      Number(x.pairs[0][1] === 0), Number(quran), x.raw / n, x.run / n,
+      x.exact / n, Number(x.run >= n - 1 && n >= 3), Math.min(homes, 30), best / Math.max(1, x.raw), other / Math.max(1, x.raw),
+      verseShare, Math.log1p(verseSeen),
+      cue, ...near, Math.min(near[0], near[1]) <= 3 ? x.runCost : 0,
+      Number(Boolean(v?.pass)), v?.S ?? 0, v ? v.S / v.th.cand : 0, Number(t?.unit === unit), t?.coverage ?? 0, t?.exactRun ?? 0, t?.content ?? 0,
+    ];
+  }
+
+  /** One finding per quote: the candidate that explains the most words, with the other texts that have the same words. */
+  select(all: Candidate[], tokens: Any[], words: string[]): Any[] {
+    const bars = this.model.bars, chosen: { top: Candidate; members: Candidate[] }[] = [];
+    const accepted = (c: Candidate) => c.p >= bars[c.kind].accept;
+    const pool = all.filter((c) => c.p >= (this.withDoubtful ? bars[c.kind].check : bars[c.kind].accept));
+    pool.sort((a, b) => Number(accepted(b)) - Number(accepted(a)) || (accepted(a) ? weight(b) - weight(a) : b.p - a.p));
+    for (const c of pool) {
+      const rival = chosen.find((g) => g.top.kind === c.kind && shared(g.top, c) > 0.3);
+      if (!rival) { chosen.push({ top: c, members: [c] }); continue; }
+      if (shared(rival.top, c) >= 0.7 && c.x.raw >= 0.9 * rival.top.x.raw && c.e - c.s >= 0.7 * (rival.top.e - rival.top.s)) rival.members.push(c);
+    }
+    chosen.sort((a, b) => a.top.s - b.top.s);
+    this.settleVerses(chosen.filter((g) => g.top.kind === "QURAN"));
+    for (const g of chosen) if (g.top.kind === "HADITH") g.members.sort((a, b) => bookRank(a) - bookRank(b) || b.x.raw - a.x.raw);
+
+    // a verse inside a hadith is shown inside it; a "hadith" that is mostly verses gives way to them
+    const verses = chosen.filter((g) => g.top.kind === "QURAN");
+    const out: Any[] = [], inside = new Map<Any, Any[]>();
+    for (const g of chosen) {
+      if (g.top.kind !== "HADITH") continue;
+      const within = verses.filter((q) => Math.min(q.top.e, g.top.e) >= Math.max(q.top.s, g.top.s));
+      const covered = within.reduce((sum, q) => sum + Math.min(q.top.e, g.top.e) - Math.max(q.top.s, g.top.s) + 1, 0);
+      if (covered >= 0.6 * (g.top.e - g.top.s + 1)) { g.members = []; continue; }
+      inside.set(g, within.filter((q) => q.top.s >= g.top.s && q.top.e <= g.top.e && accepted(q.top) && accepted(g.top)));
+    }
+    const embedded = new Set([...inside.values()].flat());
+    for (const g of chosen) {
+      if (!g.members.length || embedded.has(g)) continue;
+      const d = this.finding(g, tokens, words);
+      const verse = (inside.get(g) ?? []).map((q) => this.finding(q, tokens, words));
+      if (verse.length && d.segments.length === 1) {
+        d.embeddedQuran = verse.map((q: Any) => ({
+          tStart: q.tStart, tEnd: q.tEnd, qStart: q.qSegments[0][0], qEnd: q.qSegments[0][1], unitId: q.unitId,
+          displayRef: q.displayRef, canonical: q.canonicalSegments.join(" "),
+        }));
+      } else out.push(...verse);
+      out.push(d);
+    }
+    return out.sort((a, b) => a.tStart - b.tStart || b.totalScore - a.totalScore);
+  }
+
+  /** Words found in several ayat belong to the ayah that continues its neighbours, else to the one v5 chose. */
+  settleVerses(groups: { top: Candidate; members: Candidate[] }[]): void {
+    for (let pass = 0; pass < 2; pass++) {
+      groups.forEach((g, k) => {
+        if (g.members.length < 2) return;
+        const fit = (c: Candidate): number => {
+          let score = c.x.raw + (c.v5?.ev.t0.unit === c.unit ? 3 : 0);
+          for (const d of [-1, 1]) {
+            const o = groups[k + d]?.members[0];
+            if (!o || (d < 0 ? c.s - o.e : o.s - c.e) > 14 || o.unit.surah !== c.unit.surah) continue;
+            score += o.unit.ayah === c.unit.ayah - (d < 0 ? 1 : -1) || o.unit === c.unit ? 8 : 2;
+          }
+          return score;
+        };
+        const scores = new Map(g.members.map((c) => [c, fit(c)]));
+        g.members.sort((a, b) => scores.get(b)! - scores.get(a)!);
+      });
+    }
+  }
+
+  finding(g: { top: Candidate; members: Candidate[] }, tokens: Any[], words: string[]): Any {
+    const c = g.members[0], bars = this.model.bars[c.kind], p = g.top.p, doubtful = p < bars.accept;
+    const type = c.unit.typeCode, tw = this.wordWeights(words, type), none = new Float32Array(words.length).fill(1);
+    const r = this._describe(c.unit, { S: c.x.raw, path: tidyEdges(c.x, words, this.speech).map(([i, j]) => ({ i, j, kind: 0 })) }, words, none, tw);
+    const units = [...new Set(g.members.map((m) => m.unit))].slice(0, 12), quran = c.kind === "QURAN";
+    const d: Any = {
+      sourceType: c.unit.sourceType, unitId: c.unit.unitId, displayRef: c.unit.displayRef,
+      candidateRefs: units.map((u) => u.displayRef), candidateUnitIds: units.map((u) => u.unitId),
+      candidateCount: units.length, isAmbiguous: units.length > 1, isOutsideCorpus: Boolean(c.unit.isOutsideCorpus),
+      confidenceBand: p < bars.certain ? "CANDIDATE" : units.length > 1 ? "AMBIGUOUS" : "VERIFIED",
+      probability: Math.round(p * 1000) / 1000, needsCheck: doubtful,
+      totalScore: Math.round(c.x.raw * 100) / 100, hasCitationCue: c.features[FEATURES.indexOf("cue")] > 0,
+      hasFuzzyHeal: r.commentaryGaps.length === 0 && r.matched < r.tEnd - r.tStart,
+      tStart: r.tStart, tEnd: r.tEnd, charStart: tokens[r.tStart].charStart, charEnd: tokens[r.tEnd - 1].charEnd,
+      segments: r.segments, qSegments: r.qSegments, canonicalSegments: r.canonicalSegments, commentaryGaps: r.commentaryGaps,
+      qiraah: quran ? r.qiraah || "hafs" : "",
+      qiraahDisplay: quran ? (QIRAAT_AR_NAME as Any)[r.qiraah || "hafs"] || "رواية حفص عن عاصم" : "",
+      evidence: {
+        S: Math.round(c.x.raw * 10) / 10, E: Math.round(r.E * 10) / 10, matched: r.matched, content: r.content,
+        exactRun: r.exactRun, coverage: Math.round(r.coverage * 100) / 100, margin: 0,
+      },
+      chainedAyah: Boolean(c.v5?.chained),
+    };
+    return this._trimParenthetical(d, tokens);
+  }
+
+  private wordWeights(words: string[], type: number): Float32Array {
+    return Float32Array.from(words, (w) => { const id = this.vocab.get(w); return id === undefined ? 99 : this.wt[type][id]; });
+  }
+}
+
+const first = (x: Proposal) => x.pairs[0][0];
+const last = (x: Proposal) => x.pairs[x.pairs.length - 1][0];
+const weight = (c: Candidate) => c.x.raw + (c.v5?.ev.pass && c.v5.ev.t0.unit === c.unit ? 2 : 0) - (c.unit.sourceType === "ADHKAR" ? 1 : 0);
+const bookRank = (c: Candidate) => c.unit.sourceType === "ADHKAR" ? 99 : BOOKS.includes(c.unit.bookKey) ? BOOKS.indexOf(c.unit.bookKey) : BOOKS.length;
+
+/** Shared words as a part of the shorter one. */
+function shared(a: { s: number; e: number }, b: { s: number; e: number }): number {
+  return Math.max(0, Math.min(a.e, b.e) - Math.max(a.s, b.s) + 1) / Math.min(a.e - a.s + 1, b.e - b.s + 1);
+}
+
+/** v5's strongest view of the same words as the same kind of text; the same unit is preferred. */
+function bestGroup(groups: Any[], c: Candidate): Any | null {
+  let best: Any = null, value = -1;
+  for (const g of groups) {
+    const t = g.ev.t0;
+    if ((t.type === "QURAN") !== (c.kind === "QURAN") || shared({ s: t.tStart, e: t.tEnd - 1 }, c) < 0.5) continue;
+    const v = g.ev.S + (g.ev.pass ? 100 : 0) + (t.unit === c.unit ? 50 : 0);
+    if (v > value) { best = g; value = v; }
+  }
+  return best;
+}
+
+/** A v5 result the finder cannot line up (spelled-out letters such as «ألف لام ميم») keeps v5's own evidence. */
+function fromV5(t: Any): Proposal {
+  const pairs: [number, number][] = [];
+  t.segments.forEach(([a, b]: number[], k: number) => {
+    const [q, r] = t.qSegments[k];
+    for (let i = 0; i < Math.min(b - a, r - q); i++) pairs.push([a + i, q + i]);
+  });
+  return {
+    unit: t.unit.idx, pairs, raw: t.S, matched: t.matched, exact: t.matched, run: t.exactRun, runCost: t.S, exactCost: t.S,
+    content: t.content, fuzzy: 0, gaps: 0, mismatches: 0, top: t.S / Math.max(1, t.matched),
+  };
+}
+
+/** A lone common word beyond a gap at either end is chance, not part of the quote. */
+function tidyEdges(x: Proposal, words: string[], speech: Speech): [number, number][] {
+  const p = x.pairs.slice();
+  const apart = (a: [number, number], b: [number, number]) => b[0] - a[0] > 2 || b[1] - a[1] > 2;
+  while (p.length > 3 && apart(p[p.length - 2], p[p.length - 1]) && speech.wordCost(words[p[p.length - 1][0]]) < 7) p.pop();
+  while (p.length > 3 && apart(p[0], p[1]) && speech.wordCost(words[p[0][0]]) < 7) p.shift();
+  return p;
+}
