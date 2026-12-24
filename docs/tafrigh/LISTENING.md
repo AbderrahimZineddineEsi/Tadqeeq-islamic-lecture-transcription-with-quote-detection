@@ -1,0 +1,36 @@
+# Listening: what was measured (2026-12-24)
+
+Each lesson was compared, word by word, with a tafrigh written by people. Spelling-only differences (hamza, ta
+marbuta, vowels) are ignored. **Read "added" with care**: the human text leaves out repeated words and side talk that
+the machine does write, so most "added" words really were said. "Wrong + missing" is the number that matters.
+
+| Lesson (human words compared) | Listener | Wrong | Missing | Added | Wrong + missing |
+|---|---|---|---|---|---|
+| al-Badr, lecture (4,652) | C: 3.1 Flash-Lite, 60 s clips | 126 | 83 | 397 | 4.5% |
+| | B: 3.5 Flash-Lite, 300 s clips | 214 | 145 | 413 | 7.7% |
+| Ibn Baz, questions by phone (2,869) | C | 201 | 66 | 311 | 9.3% |
+| | B (2,876) | 345 | 88 | 282 | 15.1% |
+| Fiqh book, third sitting, first pages (582) | C | 21 | 6 | 25 | 4.6% |
+| | B (578) | 34 | 4 | 26 | 6.6% |
+
+Limits of these numbers:
+
+- They measure one listener alone, **before** the vote and the repair. The finished text has not been scored yet.
+- The Ibn Baz human text is edited (it turns "بتعجيل" into "أن يتعجل"), so part of its "wrong" is the editor's work.
+- The fiqh sample is short. The poem lesson has no human text, only the poem itself.
+- They count words, not harm. One wrong "لا" counts the same as one wrong "و"; that is why words that change a
+  ruling are marked first for the reader.
+
+## What follows from them
+
+- **C writes the text**: fewest errors on all three. Clips of one minute, with 4 seconds shared.
+- **B only votes**: a different model with a different cut, so it does not repeat C's mistakes.
+- **Whisper gives times and a vote**, not text: on the first five minutes of the fiqh lesson it had 18.7% errors
+  (wrong + missing + added) against 8.1% for C. It takes about 10 minutes per hour of audio on the laptop's GPU.
+
+## Two faults found on the way
+
+- The join between two clips once matched a common phrase and cut 34 words of speech. A join may now lose at most
+  4 words; there is a test for it.
+- A listener can skip a whole sentence with no sign. Places where the two others agree on words C does not have are
+  heard again. If they still disagree, the place is shown to the reader and never guessed.

@@ -168,6 +168,17 @@ One execution of Tafrigh over a lecture with fixed settings, saved so it can be 
 **Outline**:
 The heading structure that Tafrigh builds for a lesson.
 
+**Study tafrigh**:
+A whole lesson made from its sound into one page to study from: contents, matn and sharh, quotes with their source and
+grading, and the places to hear again. Saved in `data/study/<lecture id>/`. It has its own listeners and does not use
+the older Tafrigh run.
+
+**Listener**:
+One of the three models that write down the same sound. The first writes the text, the other two vote on it.
+
+**Place to hear**:
+A word or gap in a study tafrigh that the reader should check against the sound, worst first (`doubt` in the code).
+
 ## The app
 
 **Job**:
