@@ -169,7 +169,7 @@ def table(title, docs, quotes, k, bars):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--out"); a.add_argument("--full", nargs="+", default=[]); a.add_argument("--verdicts", nargs="*", default=[])
-    a.add_argument("--save-oof"); a.add_argument("--bars", default="QURAN:0.5,0.1,0.03;HADITH:0.7,0.25,0.06"); a.add_argument("--folds", type=int, default=5)
+    a.add_argument("--save-oof"); a.add_argument("--bars", default="QURAN:0.5,0.2,0.08;HADITH:0.7,0.3,0.2"); a.add_argument("--folds", type=int, default=5)
     a = a.parse_args()
     X, y, group, where, names = read_pairs(a.full, True)
     V, vy, vgroup, vwhere, _ = read_pairs(a.verdicts, False) if a.verdicts else (np.zeros((0, X.shape[1])), np.zeros(0, int), [], [], None)
