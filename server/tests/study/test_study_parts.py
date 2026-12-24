@@ -384,3 +384,37 @@ def test_a_line_waits_for_its_sentence_to_end_or_is_cut_at_a_comma():
     assert cut(["كلمة"] * 19 + ["كذا،"] + ["كلمة"] * 40)[0] == (0, 20)
     long = cut(["كلمة"] * 200)
     assert long[0] == (0, 26) and long[-1][1] == 200 and all(a[1] == b[0] for a, b in zip(long, long[1:], strict=False))
+
+
+def test_without_whisper_one_listener_is_not_counted_as_two():
+    from wahy.features.study.doubts import find_doubts
+    from wahy.features.study.listen import Heard
+    words, b = "فلا يجوز له ذلك الأمر العظيم".split(), "فلا يجب له ذلك الشيء الكبير".split()
+    heard = [Heard(w, k, k + 1, w == b[k], w == b[k]) for k, w in enumerate(words)]
+    assert [(words[d.i], d.kind) for d in find_doubts(heard, None, b)] == [("يجوز", "ruling")]
+    words, b = "تقول لا تنتقب المرأة".split(), "تقول لا تلتثم المرأة".split()
+    heard = [Heard(w, k, k + 1, w == b[k], w == b[k]) for k, w in enumerate(words)]
+    assert find_doubts(heard, None, b) == [] and [d.kind for d in find_doubts(heard, b, b)] == ["two"]
+
+
+def test_a_long_part_is_divided_and_keeps_its_title():
+    from wahy.core.ai.gemini import GeminiText
+    from wahy.features.study.listen import Heard
+    from wahy.features.study.outline import make_outline
+    heard = [Heard("كلمة." if k % 10 == 9 else "كلمة", k, k + 1) for k in range(2000)]
+    whole = '[{"start":0,"kind":"aside","level":1,"title":"المقدمة"},{"start":10,"kind":"sharh","level":1,"title":"الشرح"}]'
+    part = '[{"start":0,"title":"الأول"},{"start":50,"title":"الثاني","kind":"matn"},{"start":120,"title":"الثالث","level":3}]'
+
+    class Models:
+        def __init__(self, *replies):
+            self.replies = list(replies)
+
+        def ask(self, *_a, **_k):
+            return GeminiText(*self.replies.pop(0), "STOP", "m", 1, 1)
+
+    got = make_outline(heard, Models((whole, True), (part, True)))
+    assert [(s.i, s.j, s.level, s.title) for s in got] == [
+        (0, 100, 1, "المقدمة"), (100, 600, 1, "الشرح"), (600, 1300, 2, "الثاني"), (1300, 2000, 2, "الثالث")]
+    assert {s.kind for s in got[1:]} == {"sharh"}
+    kept = make_outline(heard, Models((whole, True), *[("[", False)] * 3))
+    assert [s.title for s in kept] == ["المقدمة", "الشرح"]

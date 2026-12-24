@@ -69,21 +69,22 @@ def _agrees(word: str, reading: str) -> bool:
     return any(forms(word) & forms(x) for x in reading.split())
 
 
-def find_doubts(heard: list[Heard], a: list[str], b: list[str], suspects: list[dict[str, Any]] | None = None,
+def find_doubts(heard: list[Heard], a: list[str] | None, b: list[str], suspects: list[dict[str, Any]] | None = None,
                 places: list[Place] | None = None) -> list[Doubt]:
+    """`a`: Whisper's words, or None when it did not run: then the one other listener is never counted as two."""
     words = [h.w for h in heard]
     keys = [key(w) for w in words]
-    from_a, from_b = replaced_by(words, a), replaced_by(words, b)
+    from_a, from_b = replaced_by(words, a) if a is not None else {}, replaced_by(words, b)
     found: dict[int, Doubt] = {}
     for i, h in enumerate(heard):
         if h.w == UNCLEAR:
             found[i] = Doubt(i, "unclear", [from_a.get(i, ""), from_b.get(i, "")])
             continue
-        if (h.a and h.b) or not keys[i]:
+        if ((h.a or a is None) and h.b) or not keys[i]:
             continue
         wa, wb = from_a.get(i, h.w), from_b.get(i, h.w)
         ka, kb = "".join(norm(wa)), "".join(norm(wb))
-        yes_a, yes_b = h.a or _agrees(h.w, wa), h.b or _agrees(h.w, wb)
+        yes_a, yes_b = a is None or h.a or _agrees(h.w, wa), h.b or _agrees(h.w, wb)
         if yes_a and yes_b:                         # the same word with another particle or ending
             continue
         if yes_a or yes_b:

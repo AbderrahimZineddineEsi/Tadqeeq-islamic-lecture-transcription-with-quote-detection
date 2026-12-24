@@ -9,7 +9,7 @@ section can never cut a sentence, and the titles are its only words: they are sh
 from __future__ import annotations
 
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any
 
 from wahy.core.ai.types import AiError, parse_model_json
@@ -19,6 +19,7 @@ from wahy.features.study.text import clock
 
 log = logging.getLogger("wahy.study")
 
+LONG_SECTION = 1100                                    # words: about ten minutes of speech
 KINDS = ("matn", "sharh", "question", "aside")
 
 PROMPT = """You build the table of contents of one spoken Arabic Islamic lesson from its automatic transcript, given as \
@@ -77,15 +78,39 @@ def sentence_lines(heard: list[Heard], least: int = 8, most: int = 26) -> list[t
 def make_outline(heard: list[Heard], models: ModelPool, *, title: str = "") -> list[Section]:
     """The sections of the lesson. A reply that is cut off or names no section is asked again of another model; when
     three of them fail the job stops and says so, instead of making a page without contents."""
-    lines = sentence_lines(heard)
+    sections = _ask(heard, sentence_lines(heard), models, f"The lesson's name: {title}\n" if title else "")
+    out: list[Section] = []
+    for s in sections:
+        out += _divide(s, heard, models) if s.kind == "sharh" and s.level < 3 and s.j - s.i > LONG_SECTION else [s]
+    return out
+
+
+def _divide(s: Section, heard: list[Heard], models: ModelPool) -> list[Section]:
+    """A part of ten minutes or more, divided into its topics: a small model finds few in a whole lesson, and all of
+    them in a short text. The part keeps its title and its start; no answer leaves it as it was."""
+    lines = [(i + s.i, j + s.i) for i, j in sentence_lines(heard[s.i:s.j])]
+    head = f"These lines are ONE part of a lesson, titled «{s.title}». Divide it into its topics, all of kind sharh and " \
+           "level 1, one for about every 2 to 5 minutes.\n"
+    try:
+        parts = _ask(heard, lines, models, head)
+    except AiError as e:
+        log.warning("outline: «%s» stays undivided: %s", s.title, e)
+        return [s]
+    rest = [replace(p, kind="sharh", level=s.level + 1) for p in parts[1:] if p.title and p.title != s.title]
+    if not rest:
+        return [s]
+    ends = [p.i for p in rest[1:]] + [s.j]
+    return [replace(s, j=rest[0].i), *(replace(p, j=j) for p, j in zip(rest, ends, strict=True))]
+
+
+def _ask(heard: list[Heard], lines: list[tuple[int, int]], models: ModelPool, head: str) -> list[Section]:
     text = "\n".join(f"[{n} {clock(heard[i].s)}] {' '.join(h.w for h in heard[i:j])}" for n, (i, j) in enumerate(lines))
-    head = f"The lesson's name: {title}\n" if title else ""
     tried: set[str] = set()
     for _ in range(3):
         # not in Gemini's JSON mode: 3 Flash breaks off in the middle there, and finishes in plain text (measured)
         reply = models.ask("outline", prompt=head + text, system=PROMPT, max_output_tokens=32000, avoid=tried)
         tried.add(reply.model)
-        sections = read_outline(parse_model_json(reply.text), lines, len(heard)) if reply.complete else []
+        sections = read_outline(parse_model_json(reply.text), lines, lines[-1][1]) if reply.complete else []
         if any(s.title for s in sections):
             return sections
         log.warning("outline: the reply of %s can't be used: %s", reply.model,

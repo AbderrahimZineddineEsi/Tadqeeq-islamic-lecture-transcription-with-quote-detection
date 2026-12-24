@@ -209,7 +209,7 @@ class Pipeline:
             for h in heard:
                 h.a = h.b
         suspects = read_for_suspects(heard, self.models)
-        doubts = find_doubts(heard, [w["w"] for w in a] if a else b, b, suspects, places)
+        doubts = find_doubts(heard, [w["w"] for w in a] if a else None, b, suspects, places)
         write_json(self.folder / "doubts.json", [d.as_dict() for d in doubts])
         info = read_json(self.folder / "info.json", {})
         info["models"] = {"text": avoid, "second": second[0].model if second else None, "witness": witness}
