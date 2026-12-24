@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Collection
 from typing import Any
 
 from wahy.core.ai.gemini import GeminiOptions, GeminiProvider, GeminiText
@@ -24,7 +25,7 @@ ROLES: dict[str, list[str]] = {
     "listen": ["gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite"],
     "second": ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"],
     "outline": ["gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-3.5-flash",
-                "gemini-3-flash-preview", "gemini-3.5-flash-lite"],
+                "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
     "layout": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview",
                "gemini-flash-lite-latest"],
     "reader": ["gemini-3-flash-preview", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-3.5-flash"],
@@ -41,15 +42,16 @@ class ModelPool:
         self._lock = threading.Lock()
         self.used: dict[str, dict[str, int]] = {}            # model → {calls, input_tokens, output_tokens}
 
-    def ask(self, role: str, *, prompt: str, avoid: str | None = None, turn: int = 0, **kwargs: Any) -> GeminiText:
-        """The reply of the first model of `role` that is still available. `avoid`: a model not to use. `turn`: a
+    def ask(self, role: str, *, prompt: str, avoid: str | Collection[str] | None = None, turn: int = 0, **kwargs: Any) -> GeminiText:
+        """The reply of the first model of `role` that is still available. `avoid`: models not to use. `turn`: a
         running number; odd ones start with the second model, so two free-tier limits are used side by side."""
         last: AiError | None = None
+        avoided = {avoid} if isinstance(avoid, str) else set(avoid or ())
         order = self.roles[role]
         if turn % 2 and len(order) > 1:
             order = [order[1], order[0], *order[2:]]
         for model in order:
-            if model == avoid or model in self._spent:
+            if model in avoided or model in self._spent:
                 continue
             options = GeminiOptions(model=model, free_tier=self.free_tier, temperature=0.0,
                                     rpm=self.rpm if "lite" in model else min(self.rpm, 5))

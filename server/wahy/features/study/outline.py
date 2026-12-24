@@ -67,18 +67,25 @@ def sentence_lines(heard: list[Heard], least: int = 8, most: int = 26) -> list[t
 
 
 def make_outline(heard: list[Heard], models: ModelPool, *, title: str = "") -> list[Section]:
-    """The sections of the lesson. When no model can be asked, one section holds everything."""
+    """The sections of the lesson. A reply that is cut off or names no section is asked again of another model; when
+    three of them fail the job stops and says so, instead of making a page without contents."""
     lines = sentence_lines(heard)
     text = "\n".join(f"[{n} {clock(heard[i].s)}] {' '.join(h.w for h in heard[i:j])}" for n, (i, j) in enumerate(lines))
     head = f"The lesson's name: {title}\n" if title else ""
-    try:
-        reply = models.ask("outline", prompt=head + text, system=PROMPT, json_reply=True, max_output_tokens=24000)
-        return read_outline(json.loads(reply.text), lines, len(heard))
-    except (AiError, ValueError) as e:
-        log.warning("no outline: %s", e)
-        if isinstance(e, AiError):
-            raise
-        return [Section(0, len(heard), "sharh", 1, "", "machine")]
+    tried: set[str] = set()
+    for _ in range(3):
+        reply = models.ask("outline", prompt=head + text, system=PROMPT, json_reply=True, max_output_tokens=32000,
+                           avoid=tried)
+        tried.add(reply.model)
+        try:
+            sections = read_outline(json.loads(reply.text), lines, len(heard))
+            if reply.complete and any(s.title for s in sections):
+                return sections
+            why = "it is cut off" if not reply.complete else "it names no section"
+        except ValueError as e:
+            why = str(e)
+        log.warning("outline: the reply of %s can't be used: %s", reply.model, why)
+    raise AiError("three models gave no usable table of contents; press continue to try again")
 
 
 def read_outline(data: Any, lines: list[tuple[int, int]], n_words: int) -> list[Section]:

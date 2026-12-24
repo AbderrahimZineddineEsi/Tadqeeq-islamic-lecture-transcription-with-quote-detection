@@ -343,3 +343,27 @@ def test_an_ayah_read_aloud_is_not_the_matn_of_a_book():
     doc = build(heard, sections, pieces, layout, quotes=[q], maybe=[], doubts=[])
     assert [b["type"] for b in doc["blocks"]] == ["heading", "para", "matn"]
     assert "﴿مَالِكِ يَوْمِ الدِّينِ﴾" in html(doc) and "﴿مَالِكِ يَوْمِ الدِّينِ﴾" in text(doc)
+
+
+def test_a_cut_off_outline_is_asked_again_and_never_becomes_an_empty_one():
+    from wahy.core.ai.gemini import GeminiText
+    from wahy.core.ai.types import AiError
+    from wahy.features.study.listen import Heard
+    from wahy.features.study.outline import make_outline
+    heard = [Heard(w, k, k + 1) for k, w in enumerate("الحمد لله رب العالمين".split())]
+    good = '{"sections":[{"start":0,"kind":"sharh","level":1,"title":"المقدمة"}]}'
+
+    class Models:
+        def __init__(self, *replies):
+            self.replies, self.avoided = list(replies), []
+
+        def ask(self, role, *, avoid, **_):
+            self.avoided.append(set(avoid))
+            text, complete = self.replies.pop(0)
+            return GeminiText(text, complete, "STOP", f"m{len(self.avoided)}", 1, 1)
+
+    models = Models((good[:40], False), ('{"sections":[]}', True), (good, True))
+    assert make_outline(heard, models)[0].title == "المقدمة"
+    assert models.avoided == [set(), {"m1"}, {"m1", "m2"}]
+    with pytest.raises(AiError, match="continue"):
+        make_outline(heard, Models(*[(good[:40], False)] * 3))
