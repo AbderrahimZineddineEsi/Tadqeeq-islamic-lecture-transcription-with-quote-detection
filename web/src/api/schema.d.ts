@@ -1213,6 +1213,253 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/study": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Studies */
+        get: operations["list_studies_api_study_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Study Link
+         * @description A YouTube link → a tafrigh, in the background.
+         */
+        post: operations["study_link_api_study_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Study Upload
+         * @description An audio or video file → a tafrigh, in the background.
+         */
+        post: operations["study_upload_api_study_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{lecture_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Study Page */
+        get: operations["get_study_page_api_study__lecture_id__get"];
+        put?: never;
+        /**
+         * Study Lecture
+         * @description A tafrigh of a lecture that is already here; also continues one that stopped.
+         */
+        post: operations["study_lecture_api_study__lecture_id__post"];
+        /**
+         * Delete Study
+         * @description Delete the tafrigh; the lecture and its media stay.
+         */
+        delete: operations["delete_study_api_study__lecture_id__delete"];
+        options?: never;
+        head?: never;
+        /** Edit Study Details */
+        patch: operations["edit_study_details_api_study__lecture_id__patch"];
+        trace?: never;
+    };
+    "/api/study/{lecture_id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Study Audio
+         * @description The lesson's sound (small, seeking works).
+         */
+        get: operations["study_audio_api_study__lecture_id__audio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{lecture_id}/checked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Checked */
+        post: operations["mark_checked_api_study__lecture_id__checked_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{lecture_id}/export/{form}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Study
+         * @description pdf: an A4 file · html: one page to keep, with the sound when it is next to it · print: the A4 page in the
+         *     browser · txt: plain text · doc: opens in Word.
+         */
+        get: operations["export_study_api_study__lecture_id__export__form__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{lecture_id}/fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fix Words */
+        post: operations["fix_words_api_study__lecture_id__fix_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{lecture_id}/matn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Matn */
+        get: operations["get_matn_api_study__lecture_id__matn_get"];
+        /** Paste Matn */
+        put: operations["paste_matn_api_study__lecture_id__matn_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{lecture_id}/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck Quotes
+         * @description Look for ayat and hadiths again, in the corrected text.
+         */
+        post: operations["recheck_quotes_api_study__lecture_id__quotes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{lecture_id}/redo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Redo Step */
+        post: operations["redo_step_api_study__lecture_id__redo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{lecture_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Study Summary */
+        get: operations["get_study_summary_api_study__lecture_id__summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{lecture_id}/title": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Edit Heading */
+        post: operations["edit_heading_api_study__lecture_id__title_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tafrigh/compare": {
         parameters: {
             query?: never;
@@ -1768,6 +2015,21 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_study_upload_api_study_upload_post */
+        Body_study_upload_api_study_upload_post: {
+            /** File */
+            file: string;
+            /** Sheikh */
+            sheikh?: string | null;
+            /** Title */
+            title?: string | null;
+            /**
+             * Whisper
+             * @default auto
+             * @enum {string}
+             */
+            whisper: "auto" | "groq" | "local" | "none";
+        };
         /** Body_transcribe_upload_api_transcriptions_upload_post */
         Body_transcribe_upload_api_transcriptions_upload_post: {
             /**
@@ -1900,6 +2162,16 @@ export interface components {
             /** Wordstartidx */
             wordStartIdx: number;
         };
+        /** CheckedIn */
+        CheckedIn: {
+            /** I */
+            i: number;
+            /**
+             * Right
+             * @default true
+             */
+            right: boolean;
+        };
         /** Cleared */
         Cleared: {
             /** Deleted */
@@ -1964,6 +2236,13 @@ export interface components {
             snapshot?: {
                 [key: string]: unknown;
             };
+        };
+        /** DetailsIn */
+        DetailsIn: {
+            /** Sheikh */
+            sheikh?: string | null;
+            /** Title */
+            title?: string | null;
         };
         /**
          * DetectRequest
@@ -2293,6 +2572,18 @@ export interface components {
             lecture_id: number;
         };
         /**
+         * Fix
+         * @description The owner's correction of the words [i, j). An empty text takes the correction back.
+         */
+        Fix: {
+            /** I */
+            i: number;
+            /** J */
+            j: number;
+            /** Text */
+            text: string;
+        };
+        /**
          * FlagReference
          * @description N-007: the user says the reference is wrong or incomplete (kept for the gold labels, phase 20).
          */
@@ -2588,6 +2879,11 @@ export interface components {
              * @description a corpus unit (a candidate, or one found by the search)
              */
             unit_id?: string | null;
+        };
+        /** MatnIn */
+        MatnIn: {
+            /** Text */
+            text: string;
         };
         /** Merge */
         Merge: {
@@ -3069,6 +3365,14 @@ export interface components {
             /** T */
             t: string;
         };
+        /** RedoIn */
+        RedoIn: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "listen" | "compare" | "outline" | "layout" | "quotes";
+        };
         /** RemoveCandidate */
         RemoveCandidate: {
             /**
@@ -3356,6 +3660,81 @@ export interface components {
          * @enum {string}
          */
         StructuralTag: "paragraph" | "list_intro" | "list_item" | "heading" | "matn_section" | "continuation" | "comment";
+        /** StudyFromLink */
+        StudyFromLink: {
+            /** Sheikh */
+            sheikh?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Url */
+            url: string;
+            /**
+             * Whisper
+             * @description who gives the word times: Groq when a key is set, else this computer
+             * @default auto
+             * @enum {string}
+             */
+            whisper: "auto" | "groq" | "local" | "none";
+        };
+        /** StudyOptions */
+        StudyOptions: {
+            /** Sheikh */
+            sheikh?: string | null;
+            /** Title */
+            title?: string | null;
+            /**
+             * Whisper
+             * @description who gives the word times: Groq when a key is set, else this computer
+             * @default auto
+             * @enum {string}
+             */
+            whisper: "auto" | "groq" | "local" | "none";
+        };
+        /**
+         * StudyPage
+         * @description The page: see server/wahy/features/study/document.py for what is inside `doc`.
+         */
+        StudyPage: {
+            /** Doc */
+            doc: {
+                [key: string]: unknown;
+            };
+            /** Has Matn */
+            has_matn: boolean;
+            study: components["schemas"]["StudySummary"];
+        };
+        /** StudyStarted */
+        StudyStarted: {
+            job: components["schemas"]["JobSnapshot"];
+            study: components["schemas"]["StudySummary"];
+        };
+        /** StudySummary */
+        StudySummary: {
+            /** Counts */
+            counts: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Duration S */
+            duration_s: number | null;
+            /** Has Video */
+            has_video: boolean;
+            job: components["schemas"]["JobSnapshot"] | null;
+            /** Lecture Id */
+            lecture_id: number;
+            /** Ready */
+            ready: boolean;
+            /** Sheikh */
+            sheikh: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Title */
+            title: string;
+        };
         /**
          * Suggestion
          * @description A unit ranked for a missed quote's words (F-052).
@@ -3913,6 +4292,19 @@ export interface components {
         /** TafrighStarted */
         TafrighStarted: {
             job: components["schemas"]["JobSnapshot"];
+        };
+        /** TitleIn */
+        TitleIn: {
+            /**
+             * I
+             * @description the first word of the section
+             */
+            i: number;
+            /**
+             * Title
+             * @description null: the machine's title again
+             */
+            title?: string | null;
         };
         /**
          * TrainingCounts
@@ -6620,6 +7012,553 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LayaStatusOut"];
+                };
+            };
+        };
+    };
+    list_studies_api_study_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySummary"][];
+                };
+            };
+        };
+    };
+    study_link_api_study_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyFromLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    study_upload_api_study_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_study_upload_api_study_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_study_page_api_study__lecture_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    study_lecture_api_study__lecture_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StudyOptions"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_study_api_study__lecture_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_study_details_api_study__lecture_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DetailsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    study_audio_api_study__lecture_id__audio_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_checked_api_study__lecture_id__checked_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_study_api_study__lecture_id__export__form__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+                form: "pdf" | "html" | "print" | "txt" | "doc";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fix_words_api_study__lecture_id__fix_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Fix"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_matn_api_study__lecture_id__matn_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatnIn"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    paste_matn_api_study__lecture_id__matn_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recheck_quotes_api_study__lecture_id__quotes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redo_step_api_study__lecture_id__redo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_study_summary_api_study__lecture_id__summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudySummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_heading_api_study__lecture_id__title_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TitleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

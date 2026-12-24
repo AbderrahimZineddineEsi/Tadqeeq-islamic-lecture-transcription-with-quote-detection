@@ -19,6 +19,11 @@ export const LectureIcon = () => (
     <path d="M4 5h11M4 10h16M4 15h9M4 20h13" />
   </Icon>
 );
+export const StudyIcon = () => (
+  <Icon>
+    <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" />
+  </Icon>
+);
 export const CorporaIcon = () => (
   <Icon>
     <path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z" />

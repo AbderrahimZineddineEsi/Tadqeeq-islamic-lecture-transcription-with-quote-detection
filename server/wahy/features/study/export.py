@@ -133,7 +133,8 @@ def html(doc: dict[str, Any], *, printing: bool = False, word: bool = False) -> 
         if s["kind"] == "quote":
             q = doc["quotes"][s["ref"]]
             if (i, j) != (q["i"], q["j"]) and q["type"] != "quran":
-                return f'<span class="hadith">{words(i, j, last_mark=False)}</span>{end}'
+                sign = f"<sup>{_note(notes, q)}</sup>" if j == q["j"] else ""
+                return f'<span class="hadith">{words(i, j, last_mark=False)}</span>{sign}{end}'
             if q["type"] == "quran":
                 if i != q["i"]:                         # the ayah was written whole where it began
                     return ""

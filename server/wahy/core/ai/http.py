@@ -8,7 +8,8 @@ What it does on a failure:
 - a busy answer (429, 500, 502, 503, 504) or a dropped connection waits and tries again, up to
   `policy.attempts` times in all;
 - the wait is the server's own `Retry-After` header (seconds or a date), or Gemini's `RetryInfo.retryDelay` in
-  the body, else the policy's next delay (backoff);
+  the body, else the policy's next delay (backoff). A wait of more than ten minutes means the day's allowance
+  is used up: it gives up at once;
 - any other status is returned at once: the provider decides what it means (a wrong key is not retried);
 - each failed attempt is saved in the request log, so the telemetry shows the 429s too. The successful one is
   saved by the provider, which knows its tokens and cost.
@@ -31,6 +32,8 @@ import httpx
 from wahy.core.ai.log import RequestLog
 from wahy.core.ai.types import AiError, Call
 
+# asked to wait longer than this (a used-up daily allowance asks for hours): trying again now is pointless
+HOPELESS_WAIT_S = 600.0
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
@@ -179,7 +182,7 @@ class HttpSender:
                         if response.status_code == 429
                         else f"server busy ({response.status_code}), trying again"
                     )
-                if attempt == policy.attempts:
+                if attempt == policy.attempts or (wait is not None and wait > HOPELESS_WAIT_S):
                     break
                 if wait is None:
                     wait = policy.delays[min(attempt - 1, len(policy.delays) - 1)] if policy.delays else 1.0
@@ -189,7 +192,7 @@ class HttpSender:
                 interruptible_wait(wait, call, self.sleep)
         if last_status == 429:
             raise AiError(
-                f"{self.provider}: the rate limit (HTTP 429) was still hit after {policy.attempts} "
+                f"{self.provider}: the rate limit (HTTP 429) was still hit after {attempt} "
                 f"attempts; wait a minute or lower the requests per minute ({last_error})",
                 status=429,
             )

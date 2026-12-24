@@ -4,7 +4,7 @@ import { useHealth } from "../api/health";
 import { JobWatcher } from "../features/lectures/JobWatcher";
 import { LAST_LECTURE_KEY } from "../features/lectures/LecturePage";
 import { UndoButton } from "../features/editing/UndoButton";
-import { CorporaIcon, LectureIcon, LecturesIcon, RequestsIcon, SettingsIcon, ThemeIcon, TrainingIcon } from "./icons";
+import { CorporaIcon, LectureIcon, LecturesIcon, RequestsIcon, SettingsIcon, StudyIcon, ThemeIcon, TrainingIcon } from "./icons";
 import { useI18n, type MessageKey } from "./i18n";
 import { useRailBadges } from "./badges";
 import { readStored } from "./storage";
@@ -108,6 +108,7 @@ function Places() {
   return (
     <nav aria-label={t("nav.label")} className="places">
       <PlaceLink place={{ to: "/lectures", label: "nav.lectures", icon: LecturesIcon }} end />
+      <PlaceLink place={{ to: "/study", label: "nav.study", icon: StudyIcon }} />
       {hasLast && <PlaceLink place={{ to: `/lectures/${last}`, label: "nav.lecture", icon: LectureIcon, badge: badges.lecture }} />}
       {PLACES.filter((place) => studio || !place.studio).map((place) => (
         <PlaceLink key={place.to} place={{ ...place, badge: badges[place.count] }} />

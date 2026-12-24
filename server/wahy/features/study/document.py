@@ -121,11 +121,15 @@ def build(heard: list[Heard], sections: list[Section], pieces: list[Piece], layo
         marks += spans
         punct.update(after)
         halves.update(verse)
+    # a quote stays in one paragraph, wherever the model broke the line; only a new section can cut it
+    inside = {x for q in quotes for x in range(q.i + 1, q.j)} - {s.i for s in sections}
+    lines = [line for line in lines if line[0] not in inside]
     n = len(heard)
     blocks = [_Block(kind, i, lines[k + 1][0] if k + 1 < len(lines) else n, section)
               for k, (i, kind, section) in enumerate(lines)]
     blocks = _join_continued(blocks, pieces, punct)
-    blocks = [b for x in blocks for b in _split_long(x, punct, marks)]
+    held = marks + [{"kind": "quote", "i": q.i, "j": q.j} for q in quotes]
+    blocks = [b for x in blocks for b in _split_long(x, punct, held)]
     blocks = [b for x in blocks for b in _matn_lines(x, marks, sections)]
     spans = _final_spans(marks, quotes, halves)
     for b in blocks:

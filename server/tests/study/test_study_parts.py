@@ -11,7 +11,17 @@ from wahy.features.study.document import Review, build, check, quiet_words
 from wahy.features.study.doubts import Doubt, find_doubts
 from wahy.features.study.gradings import arabic_grade, is_weak
 from wahy.features.study.layout import cut_pieces, own_marks, project
-from wahy.features.study.listen import Clip, Heard, Place, dropped, join, looks_broken, seam, splice, time_and_vote
+from wahy.features.study.listen import (
+    Clip,
+    Heard,
+    Place,
+    dropped,
+    join,
+    looks_broken,
+    seam,
+    splice,
+    time_and_vote,
+)
 from wahy.features.study.matn import MatnBook
 from wahy.features.study.outline import Section, read_outline, sentence_lines
 from wahy.features.study.quotes import engine_words, judge
@@ -261,3 +271,10 @@ def test_a_grade_is_translated_only_when_all_of_it_is_known(raw, arabic):
 def test_weak():
     assert is_weak([{"grade": "ضعيف الإسناد"}]) and is_weak([{"grade": "1: Da'if 2: Sahih"}])
     assert not is_weak([{"grade": "حسن صحيح"}, {"grade": "صحيح"}])
+
+
+def test_a_quote_is_never_cut_by_a_paragraph():
+    from wahy.features.study.quotes import Quote
+    q = Quote("q", 2, 7, "hadith", "u", "r", [], True, 1, "", "", [])
+    doc = _page("وفي الحديث من صام رمضان إيمانا واحتسابا غفر له", "وفي الحديث: من صام رمضان\nإيمانا واحتسابا\nغفر له", quotes=[q])
+    assert [(b["i"], b["j"]) for b in doc["blocks"][1:]] == [(0, 7), (7, 9)]

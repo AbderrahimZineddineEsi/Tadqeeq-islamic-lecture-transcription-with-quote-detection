@@ -6,6 +6,8 @@ import { readStored } from "./shell/storage";
 import { ComingSoon } from "./features/placeholders/ComingSoon";
 import { CorporaPage } from "./features/corpora/CorporaPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { StudyListPage } from "./features/study/StudyListPage";
+import { StudyPage } from "./features/study/StudyPage";
 import { TrainingPage } from "./features/training/TrainingPage";
 import { Layout } from "./shell/Layout";
 import { useEdition } from "./shell/edition";
@@ -34,6 +36,8 @@ export function App() {
         <Route path="lectures" element={<LecturesPage />} />
         <Route path="lectures/:id" element={<LecturePage />} />
         <Route path="lectures/:id/:tab" element={<LecturePage />} />
+        <Route path="study" element={<StudyListPage />} />
+        <Route path="study/:id" element={<StudyPage />} />
         <Route path="corpora" element={<CorporaPage />} />
         <Route path="corpora/:tab" element={<CorporaPage />} />
         <Route path="training" element={<StudioOnly><TrainingPage /></StudioOnly>} />

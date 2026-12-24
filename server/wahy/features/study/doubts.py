@@ -104,6 +104,17 @@ def find_doubts(heard: list[Heard], a: list[str], b: list[str], suspects: list[d
     return sorted(marks, key=lambda d: (KINDS.index(d.kind), d.i))
 
 
+def _objects(text: str) -> list[dict[str, Any]]:
+    """The complete {...} rows of a reply, also of one that was cut off in the middle."""
+    rows = []
+    for found in re.findall(r"\{[^{}]*\}", text):
+        try:
+            rows.append(json.loads(found))
+        except ValueError:
+            continue
+    return rows
+
+
 def read_for_suspects(heard: list[Heard], models: ModelPool, *, per_line: int = 14) -> list[dict[str, Any]]:
     """Ask a model to read the text and point at words that can't be right where they stand. It only points: the
     word it names must be there, and nothing it writes enters the text. No model available: no suspects."""
@@ -111,13 +122,12 @@ def read_for_suspects(heard: list[Heard], models: ModelPool, *, per_line: int = 
     lines = [words[i:i + per_line] for i in range(0, len(words), per_line)]
     prompt = "\n".join(f"{n}: {' '.join(line)}" for n, line in enumerate(lines))
     try:
-        reply = models.ask("reader", prompt=prompt, system=READER_PROMPT, json_reply=True, max_output_tokens=16000)
-        rows = json.loads(reply.text)
-    except (AiError, ValueError) as e:
+        reply = models.ask("reader", prompt=prompt, system=READER_PROMPT, json_reply=True, max_output_tokens=32000)
+    except AiError as e:
         log.warning("no reading check: %s", e)
         return []
     keys, out = [key(w) for w in words], []
-    for row in rows if isinstance(rows, list) else []:
+    for row in _objects(reply.text):
         try:
             line, wanted, why = int(row["line"]), norm(str(row["word"])), str(row.get("why") or "")[:140]
         except (KeyError, TypeError, ValueError):

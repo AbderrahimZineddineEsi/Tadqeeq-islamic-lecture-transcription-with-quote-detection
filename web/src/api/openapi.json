@@ -214,6 +214,53 @@
         "title": "Body_import_training_api_training_import_post",
         "type": "object"
       },
+      "Body_study_upload_api_study_upload_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "sheikh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheikh"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "whisper": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "groq",
+              "local",
+              "none"
+            ],
+            "title": "Whisper",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_study_upload_api_study_upload_post",
+        "type": "object"
+      },
       "Body_transcribe_upload_api_transcriptions_upload_post": {
         "properties": {
           "auto_fallback": {
@@ -536,6 +583,25 @@
         "title": "CaptionOut",
         "type": "object"
       },
+      "CheckedIn": {
+        "properties": {
+          "i": {
+            "minimum": 0.0,
+            "title": "I",
+            "type": "integer"
+          },
+          "right": {
+            "default": true,
+            "title": "Right",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "i"
+        ],
+        "title": "CheckedIn",
+        "type": "object"
+      },
       "Cleared": {
         "properties": {
           "deleted": {
@@ -667,6 +733,36 @@
           "name"
         ],
         "title": "CreateVersion",
+        "type": "object"
+      },
+      "DetailsIn": {
+        "properties": {
+          "sheikh": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheikh"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "DetailsIn",
         "type": "object"
       },
       "DetectRequest": {
@@ -1398,6 +1494,33 @@
         "title": "FindingsOut",
         "type": "object"
       },
+      "Fix": {
+        "description": "The owner's correction of the words [i, j). An empty text takes the correction back.",
+        "properties": {
+          "i": {
+            "minimum": 0.0,
+            "title": "I",
+            "type": "integer"
+          },
+          "j": {
+            "exclusiveMinimum": 0.0,
+            "title": "J",
+            "type": "integer"
+          },
+          "text": {
+            "maxLength": 400,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "i",
+          "j",
+          "text"
+        ],
+        "title": "Fix",
+        "type": "object"
+      },
       "FlagReference": {
         "description": "N-007: the user says the reference is wrong or incomplete (kept for the gold labels, phase 20).",
         "properties": {
@@ -2126,6 +2249,20 @@
           "op"
         ],
         "title": "LinkReference",
+        "type": "object"
+      },
+      "MatnIn": {
+        "properties": {
+          "text": {
+            "maxLength": 3000000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "MatnIn",
         "type": "object"
       },
       "Merge": {
@@ -3081,6 +3218,26 @@
         "title": "QuoteOut",
         "type": "object"
       },
+      "RedoIn": {
+        "properties": {
+          "step": {
+            "enum": [
+              "listen",
+              "compare",
+              "outline",
+              "layout",
+              "quotes"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "RedoIn",
+        "type": "object"
+      },
       "RemoveCandidate": {
         "properties": {
           "op": {
@@ -3923,6 +4080,214 @@
         ],
         "title": "StructuralTag",
         "type": "string"
+      },
+      "StudyFromLink": {
+        "properties": {
+          "sheikh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheikh"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "minLength": 8,
+            "title": "Url",
+            "type": "string"
+          },
+          "whisper": {
+            "default": "auto",
+            "description": "who gives the word times: Groq when a key is set, else this computer",
+            "enum": [
+              "auto",
+              "groq",
+              "local",
+              "none"
+            ],
+            "title": "Whisper",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "StudyFromLink",
+        "type": "object"
+      },
+      "StudyOptions": {
+        "properties": {
+          "sheikh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheikh"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "whisper": {
+            "default": "auto",
+            "description": "who gives the word times: Groq when a key is set, else this computer",
+            "enum": [
+              "auto",
+              "groq",
+              "local",
+              "none"
+            ],
+            "title": "Whisper",
+            "type": "string"
+          }
+        },
+        "title": "StudyOptions",
+        "type": "object"
+      },
+      "StudyPage": {
+        "description": "The page: see server/wahy/features/study/document.py for what is inside `doc`.",
+        "properties": {
+          "doc": {
+            "additionalProperties": true,
+            "title": "Doc",
+            "type": "object"
+          },
+          "has_matn": {
+            "title": "Has Matn",
+            "type": "boolean"
+          },
+          "study": {
+            "$ref": "#/components/schemas/StudySummary"
+          }
+        },
+        "required": [
+          "study",
+          "doc",
+          "has_matn"
+        ],
+        "title": "StudyPage",
+        "type": "object"
+      },
+      "StudyStarted": {
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/JobSnapshot"
+          },
+          "study": {
+            "$ref": "#/components/schemas/StudySummary"
+          }
+        },
+        "required": [
+          "study",
+          "job"
+        ],
+        "title": "StudyStarted",
+        "type": "object"
+      },
+      "StudySummary": {
+        "properties": {
+          "counts": {
+            "additionalProperties": true,
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "has_video": {
+            "title": "Has Video",
+            "type": "boolean"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lecture_id": {
+            "title": "Lecture Id",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "sheikh": {
+            "title": "Sheikh",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lecture_id",
+          "title",
+          "sheikh",
+          "source_url",
+          "has_video",
+          "duration_s",
+          "ready",
+          "job",
+          "counts",
+          "created_at"
+        ],
+        "title": "StudySummary",
+        "type": "object"
       },
       "Suggestion": {
         "description": "A unit ranked for a missed quote's words (F-052).",
@@ -5357,6 +5722,34 @@
           "job"
         ],
         "title": "TafrighStarted",
+        "type": "object"
+      },
+      "TitleIn": {
+        "properties": {
+          "i": {
+            "description": "the first word of the section",
+            "minimum": 0.0,
+            "title": "I",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the machine's title again",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "i"
+        ],
+        "title": "TitleIn",
         "type": "object"
       },
       "TrainingCounts": {
@@ -9812,6 +10205,782 @@
         "summary": "Laya Unload",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/api/study": {
+      "get": {
+        "operationId": "list_studies_api_study_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StudySummary"
+                  },
+                  "title": "Response List Studies Api Study Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Studies",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/link": {
+      "post": {
+        "description": "A YouTube link → a tafrigh, in the background.",
+        "operationId": "study_link_api_study_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudyFromLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Study Link",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/upload": {
+      "post": {
+        "description": "An audio or video file → a tafrigh, in the background.",
+        "operationId": "study_upload_api_study_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_study_upload_api_study_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Study Upload",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}": {
+      "delete": {
+        "description": "Delete the tafrigh; the lecture and its media stay.",
+        "operationId": "delete_study_api_study__lecture_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Study",
+        "tags": [
+          "study"
+        ]
+      },
+      "get": {
+        "operationId": "get_study_page_api_study__lecture_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Study Page",
+        "tags": [
+          "study"
+        ]
+      },
+      "patch": {
+        "operationId": "edit_study_details_api_study__lecture_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetailsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudySummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Study Details",
+        "tags": [
+          "study"
+        ]
+      },
+      "post": {
+        "description": "A tafrigh of a lecture that is already here; also continues one that stopped.",
+        "operationId": "study_lecture_api_study__lecture_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StudyOptions"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Study Lecture",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/audio": {
+      "get": {
+        "description": "The lesson's sound (small, seeking works).",
+        "operationId": "study_audio_api_study__lecture_id__audio_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Study Audio",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/checked": {
+      "post": {
+        "operationId": "mark_checked_api_study__lecture_id__checked_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Checked",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/export/{form}": {
+      "get": {
+        "description": "pdf: an A4 file · html: one page to keep, with the sound when it is next to it · print: the A4 page in the\nbrowser · txt: plain text · doc: opens in Word.",
+        "operationId": "export_study_api_study__lecture_id__export__form__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "form",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pdf",
+                "html",
+                "print",
+                "txt",
+                "doc"
+              ],
+              "title": "Form",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Study",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/fix": {
+      "post": {
+        "operationId": "fix_words_api_study__lecture_id__fix_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Fix"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fix Words",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/matn": {
+      "get": {
+        "operationId": "get_matn_api_study__lecture_id__matn_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatnIn"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Matn",
+        "tags": [
+          "study"
+        ]
+      },
+      "put": {
+        "operationId": "paste_matn_api_study__lecture_id__matn_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatnIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Paste Matn",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/quotes": {
+      "post": {
+        "description": "Look for ayat and hadiths again, in the corrected text.",
+        "operationId": "recheck_quotes_api_study__lecture_id__quotes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recheck Quotes",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/redo": {
+      "post": {
+        "operationId": "redo_step_api_study__lecture_id__redo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Redo Step",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/summary": {
+      "get": {
+        "operationId": "get_study_summary_api_study__lecture_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudySummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Study Summary",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/title": {
+      "post": {
+        "operationId": "edit_heading_api_study__lecture_id__title_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Heading",
+        "tags": [
+          "study"
         ]
       }
     },
