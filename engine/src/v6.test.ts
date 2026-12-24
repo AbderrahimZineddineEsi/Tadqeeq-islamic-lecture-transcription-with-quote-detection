@@ -58,6 +58,16 @@ describe("the finder", () => {
     const found = finder.propose(norms("فالمؤمن يتوكل على الحي الذي لا يموت في كل اموره"));
     expect(found.some((x) => x.unit === 1 && x.run >= 5)).toBe(true);
   });
+  it("stops where the sheikh starts to explain", () => {
+    const text = `${filler(12)} وتوكل على الحي الذي لا يموت فهذا فيه بيان ان الله وحده هو الذي يعلم عباده وكفى ${filler(12)}`;
+    const best = finder.propose(norms(text)).filter((x) => x.unit === 1).sort((a, b) => b.raw - a.raw)[0];
+    expect([best.pairs[0][0], best.pairs.at(-1)![0]]).toEqual([12, 17]);
+  });
+  it("keeps both parts when he quotes, explains and goes on quoting", () => {
+    const text = `ولا تقتلوا النفس التي حرم الله الا بالحق ${filler(12)} ومن قتل مظلوما فقد جعلنا لوليه سلطانا`;
+    const found = finder.propose(norms(text)).filter((x) => x.unit === 0).map((x) => [x.pairs[0][0], x.pairs.at(-1)![0]]);
+    expect(found).toEqual(expect.arrayContaining([[0, 7], [20, 26]]));
+  });
   it("keeps one long quote whole across two windows", () => {
     const quote = tokenizeText(HADITHS[2].matn).length;
     const found = finder.propose(norms(`${filler(1585)} ${HADITHS[2].matn} ${filler(300)}`)).filter((x) => x.unit === 6);

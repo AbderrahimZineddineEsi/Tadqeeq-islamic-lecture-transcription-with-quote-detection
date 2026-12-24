@@ -20,8 +20,11 @@ export interface Proposal {
 }
 
 const WINDOW = 1600, OVERLAP = 200;      // tokens; a long lecture costs time, not memory
-const OPTIONS = { minRaw: 11, maxHits: 2500, minCluster: 8, perPlace: 10, gapOpen: 1.4, gapNext: 0.75, mismatch: 2.2 };
+const OPTIONS = { minRaw: 11, maxHits: 2500, minCluster: 8, perPlace: 10, gapOpen: 1.4, gapNext: 0.75, mismatch: 2.2, hole: 2.5, spokenHole: 4, bookHole: 0.5 };
 const BUCKETS = 1 << 22;
+
+/** One matched word pair of an alignment, with the hole before it. */
+interface Step { t: number; j: number; gain: number; earned: number; exact: boolean; content: boolean; gaps: number; mismatches: number; lost: number }
 
 export class Finder {
   private words: string[] = [];
@@ -91,15 +94,19 @@ export class Finder {
     }
   }
 
-  /** The best agreement between one unit and the words around [from, to], or null. */
+  /** The best agreement between one unit and the words around [from, to] that touches them, or null. */
   compare(unit: number, tokens: string[], from: number, to: number): Proposal | null {
     const lo = Math.max(0, from - 20), part = tokens.slice(lo, to + 21), keep = withoutHonorifics(part);
     if (keep.length < 2 || keep.length > WINDOW) return null;
     const spoken = keep.map((i) => part[i]), T = spoken.map((w) => this.wordId(w));
     // the whole unit is compared, so no place in it has to be known; very long texts are left to propose()
-    const x = this.align({ unit, from: 0, to: T.length - 1, dMin: this.start[unit] - T.length, dMax: this.start[unit + 1] }, T, this.speech.costs(spoken), keep);
-    if (x) for (const c of x.pairs) c[0] += lo;
-    return x;
+    const found = this.align({ unit, from: 0, to: T.length - 1, dMin: this.start[unit] - T.length, dMax: this.start[unit + 1] }, T, this.speech.costs(spoken), keep);
+    let best: Proposal | null = null;
+    for (const x of found) {
+      for (const c of x.pairs) c[0] += lo;
+      if (x.pairs[0][0] <= to && last(x)[0] >= from && (!best || x.raw > best.raw)) best = x;
+    }
+    return best;
   }
 
   private wordId(w: string): number {
@@ -178,18 +185,17 @@ export class Finder {
       const taken = seats[this.units[c.unit].sourceType === "QURAN" ? 0 : 1], full = OPTIONS.perPlace;
       if (taken[(c.from + c.to) >> 1] >= full && taken[c.from] >= full && taken[c.to] >= full) continue;
       for (let t = c.from; t <= c.to; t++) taken[t]++;
-      const x = this.align(c, T, costs, keep);
-      if (x) out.push(x);
+      out.push(...this.align(c, T, costs, keep));
     }
     return out;
   }
 
-  private align(c: { unit: number; from: number; to: number; dMin: number; dMax: number }, T: number[], costs: Float32Array, keep: number[]): Proposal | null {
+  private align(c: { unit: number; from: number; to: number; dMin: number; dMax: number }, T: number[], costs: Float32Array, keep: number[]): Proposal[] {
     const { W, back, row: H, col: F, cost } = this, O = OPTIONS;
     const a = Math.max(0, c.from - 14), b = Math.min(T.length - 1, c.to + 14);
     const ja = Math.max(this.start[c.unit], a + c.dMin - 6), jb = Math.min(this.start[c.unit + 1] - 1, b + c.dMax + 6);
     const nt = b - a + 1, nj = jb - ja + 1, w = nj + 1;
-    if (nj < 2 || w > H.length || (nt + 1) * w > back.length) return null;
+    if (nj < 2 || w > H.length || (nt + 1) * w > back.length) return [];
     for (let j = 0; j <= nj; j++) { H[j] = 0; F[j] = -1e9; back[j] = 0; }
     let best = 0, bi = 0, bj = 0;
     for (let i = 1; i <= nt; i++) {
@@ -213,32 +219,66 @@ export class Finder {
         if (v > best) { best = v; bi = i; bj = j; }
       }
     }
-    if (best < O.minRaw * 0.6) return null;
-    const x: Proposal = {
-      unit: c.unit, pairs: [], raw: best, matched: 0, exact: 0, run: 0, runCost: 0, exactCost: 0, content: 0, fuzzy: 0,
-      gaps: 0, mismatches: 0, top: 0,
-    };
-    let run = 0, runCost = 0;
+    if (best < O.minRaw * 0.6) return [];
+    const steps: Step[] = [];
+    let gap = 0;       // the kind of hole we are in: the first word of a hole costs more than the next ones
     for (let i = bi, j = bj; i > 0 && j > 0;) {
       const step = back[i * w + j];
       if (step === 0) break;
       if (step === 1) {
         const id = T[a + i - 1], book = W[ja + j - 1], earned = costs[a + i - 1];
-        x.matched++;
-        if (id === book) {
-          x.exact++; x.exactCost += earned; run++; runCost += earned;
-          x.run = Math.max(x.run, run); x.runCost = Math.max(x.runCost, runCost);
-        } else { x.fuzzy++; run = 0; runCost = 0; }
-        if (earned > x.top) x.top = earned;
-        if (cost[book] > 6) x.content++;
-        x.pairs.push([keep[a + i - 1], this.J[ja + j - 1]]);
-      } else { run = 0; runCost = 0; if (step === 4) x.mismatches++; else x.gaps++; }
+        const gain = id === book ? earned : Math.min(earned, cost[book]) - this.misheard(id, book);
+        steps.push({ t: a + i - 1, j: ja + j - 1, gain, earned, exact: id === book, content: cost[book] > 6, gaps: 0, mismatches: 0, lost: 0 });
+      } else {
+        const hole = steps[steps.length - 1];   // the hole before this pair
+        if (step === 4) { hole.mismatches++; hole.lost += O.mismatch; }
+        else { hole.gaps++; hole.lost += gap === step ? O.gapNext : O.gapOpen; }
+      }
+      gap = step;
       if (step !== 2) i--;
       if (step !== 3) j--;
     }
-    if (x.matched < 2) return null;
-    x.pairs.reverse();
-    return x;
+    return this.pieces(c.unit, steps.reverse(), keep);
+  }
+
+  /** An alignment goes on over the sheikh's own words as long as some common word further on is also in the text.
+   *  Here every hole must be paid for by what stands behind it: the best stretch is kept, and what was cut off is
+   *  looked at again by itself, because he may quote, explain, and go on quoting. */
+  private pieces(unit: number, steps: Step[], keep: number[]): Proposal[] {
+    if (steps.length < 2) return [];
+    const O = OPTIONS;
+    let best = 0, from = 0, to = -1, sum = 0, begin = 0;
+    steps.forEach((x, k) => {
+      if (k > 0) {
+        const spoken = x.t - steps[k - 1].t - 1, book = x.j - steps[k - 1].j - 1;
+        if (spoken || book) sum -= O.hole + O.spokenHole * Math.max(0, spoken - 1) + O.bookHole * Math.max(0, book - 1);
+      }
+      if (sum <= 0) { sum = 0; begin = k; }
+      sum += x.gain;
+      if (sum > best) { best = sum; from = begin; to = k; }
+    });
+    if (to < from) return [];
+    const rest = [...this.pieces(unit, steps.slice(0, from), keep), ...this.pieces(unit, steps.slice(to + 1), keep)];
+    const x: Proposal = {
+      unit, pairs: [], raw: 0, matched: 0, exact: 0, run: 0, runCost: 0, exactCost: 0, content: 0, fuzzy: 0,
+      gaps: 0, mismatches: 0, top: 0,
+    };
+    let run = 0, runCost = 0;
+    for (let k = from; k <= to; k++) {
+      const p = steps[k];
+      if (k > from) {
+        x.raw -= p.lost; x.gaps += p.gaps; x.mismatches += p.mismatches;
+        if (p.gaps || p.mismatches) { run = 0; runCost = 0; }
+      }
+      x.raw += p.gain; x.matched++; x.top = Math.max(x.top, p.earned);
+      if (p.exact) {
+        x.exact++; x.exactCost += p.earned; run++; runCost += p.earned;
+        x.run = Math.max(x.run, run); x.runCost = Math.max(x.runCost, runCost);
+      } else { x.fuzzy++; run = 0; runCost = 0; }
+      if (p.content) x.content++;
+      x.pairs.push([keep[p.t], this.J[p.j]]);
+    }
+    return x.matched >= 2 && x.raw >= O.minRaw * 0.6 ? [x, ...rest] : rest;
   }
 
   /** Word-for-word stretches of the Quran, three words or more. Scholars repeat famous verses so often that their

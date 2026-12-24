@@ -2,8 +2,9 @@
 
     python scripts/engine_v6/score.py labels.json findings.jsonl [--accepted] [--show]
 
-Found = a finding of the same kind that covers the quote (at least half of a short one, 3 words of a long one).
-Real  = a finding on a labelled place. Quotes by meaning (f = m) and everyday formulas (t = K) are not asked for,
+Found = findings of the same kind mark at least half of the words of the quote.
+Real  = at least half of the words that the finding marks are inside labelled quotes; touching one is not enough.
+Extra = marked words outside every label, as a share of all marked words of real findings (overrun). Quotes by meaning (f = m) and everyday formulas (t = K) are not asked for,
 and a finding on one is not counted as wrong. Edges and references are measured on the found quotes.
 """
 import argparse, collections, json
@@ -11,6 +12,11 @@ import argparse, collections, json
 
 def overlap(a, b):
     return min(a["e"], b["e"]) - max(a["s"], b["s"]) + 1
+
+
+def marked(x):
+    """The words that a finding marks: its segments, without the explanations between them."""
+    return {t for s, e in (x.get("segments") or [[x["s"], x["e"] + 1]]) for t in range(s, e)}
 
 
 def load(path):
@@ -31,7 +37,10 @@ def score(labels, found, accepted=False, verdict=None):
             if q["t"] == "K" or q["f"] == "m":
                 continue
             k = "Q" if q["t"] == "Q" else "H"
-            hits = [x for x in every if (x["type"] == "QURAN") == (k == "Q") and overlap(x, q) >= max(1, min(3, 0.5 * (q["e"] - q["s"] + 1)))]
+            words = set(range(q["s"], q["e"] + 1))
+            hits = [x for x in every if (x["type"] == "QURAN") == (k == "Q") and marked(x) & words]
+            if len(words & set().union(*map(marked, hits))) < 0.5 * len(words):
+                hits = []
             for key in (k, k + ("w" if q["f"] == "w" else "v")):
                 n[key, "asked"] += 1; n[key, "found"] += bool(hits)
             if not hits:
@@ -43,8 +52,12 @@ def score(labels, found, accepted=False, verdict=None):
                 n[k, "ref"] += any(q["note"].split()[0] in [x["id"], *x.get("refs", [])] for x in hits)
         for x in fs:
             k = "Q" if x["type"] == "QURAN" else "H"
-            real = any(overlap(x, q) >= 1 for q in by[i])
+            m = marked(x)
+            inside = sum(any(q["s"] <= t <= q["e"] for q in by[i]) for t in m)
+            real = inside >= 0.5 * len(m)
             n[k, "shown"] += 1; n[k, "real"] += real
+            if real:
+                n[k, "marked"] += len(m); n[k, "extra"] += len(m) - inside
             if not real:
                 wrong.append((i, x))
     return n, missed, wrong
@@ -55,7 +68,7 @@ def line(n):
     for k, name in (("Q", "Quran"), ("H", "hadith")):
         a, s = max(1, n[k, "asked"]), max(1, n[k, "shown"])
         out.append(f"{name} found {n[k,'found']}/{n[k,'asked']} = {n[k,'found']/a:.1%} (quoted {n[k+'v','found']}/{n[k+'v','asked']}, woven {n[k+'w','found']}/{n[k+'w','asked']}), "
-                   f"real {n[k,'real']}/{n[k,'shown']} = {n[k,'real']/s:.1%}, exact edges {n[k,'edges']/max(1,n[k,'found']):.0%}"
+                   f"real {n[k,'real']}/{n[k,'shown']} = {n[k,'real']/s:.1%}, exact edges {n[k,'edges']/max(1,n[k,'found']):.0%}, extra words {n[k,'extra']/max(1,n[k,'marked']):.0%}"
                    + (f", right verse {n[k,'ref']}/{n[k,'ref asked']}" if n[k, "ref asked"] else ""))
     return "\n  ".join(out)
 
