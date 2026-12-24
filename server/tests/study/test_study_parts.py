@@ -278,3 +278,24 @@ def test_a_quote_is_never_cut_by_a_paragraph():
     q = Quote("q", 2, 7, "hadith", "u", "r", [], True, 1, "", "", [])
     doc = _page("وفي الحديث من صام رمضان إيمانا واحتسابا غفر له", "وفي الحديث: من صام رمضان\nإيمانا واحتسابا\nغفر له", quotes=[q])
     assert [(b["i"], b["j"]) for b in doc["blocks"][1:]] == [(0, 7), (7, 9)]
+
+
+def test_grammar_alone_is_not_a_place_to_hear_but_a_changed_ruling_is():
+    from wahy.features.study.doubts import find_doubts
+    from wahy.features.study.listen import Heard
+    def marks(text, a, b):
+        words, a, b = text.split(), a.split(), b.split()
+        heard = [Heard(w, k, k + 1, w == a[k], w == b[k]) for k, w in enumerate(words)]
+        return [(words[d.i], d.kind) for d in find_doubts(heard, a, b)]
+    assert marks("أوصاني خليلي بثلاث صيام", "أوصاني خليلي بثلاثة صيام", "أوصاني خليلي ثلاثة صيام") == []
+    assert marks("وجبت عليه الفدية هنا", "وجبت عليه الفدية هنا", "وجبت عليه فدية هنا") == []
+    assert marks("فلا يجوز له ذلك", "فلا يجب له ذلك", "فلا يجوز له ذلك") == [("يجوز", "ruling")]
+    assert marks("المذهب ولم يرجع بعد", "المذهب ولم يرجع بعد", "المذهب ولا يرجع بعد") == [("ولم", "ruling")]
+    assert marks("تقول لا تنتقب المرأة", "تقول لا تلتثم المرأة", "تقول لا تلتثم المرأة") == [("تنتقب", "two")]
+
+
+def test_a_guess_never_brings_a_hadith_from_memory():
+    from wahy.features.study.doubts import _guess
+    assert _guess("لعلها الحاجم، لقوله صلى الله عليه وسلم أفطر الحاجم والمحجوم") == "لعلها الحاجم"
+    assert _guess("هذا حديث أبي الدرداء") == ""
+    assert _guess("لعلها السقط، وهو الجنين الذي ينزل قبل تمامه").endswith("تمامه")

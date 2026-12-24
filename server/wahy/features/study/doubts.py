@@ -39,7 +39,7 @@ READER_PROMPT = """You check an automatic transcript of an Islamic lesson in Ara
 sheikh and do not judge his opinions. Report only places where a written word contradicts what the sheikh himself says \
 right around it, or makes the sentence meaningless, so that a listener should hear the audio again. Most important: words \
 that change a ruling, a term, a number or a name. At most 25 places, the most serious first. Return JSON: \
-[{"line":n,"word":"the exact written word","why":"max 12 words, Arabic"}]"""
+[{"line":n,"word":"the exact written word","why":"max 12 words, Arabic"}]. In "why" say what does not fit, and if you can guess the spoken word write it as a guess ("لعلها ..."). Never write that something is an error or what is correct, and never report a narrator, a hadith's wording or a view because it differs from what you know."""
 
 
 @dataclass
@@ -58,6 +58,17 @@ def is_guard(word: str) -> bool:
     return k in GUARD or _PREFIX.sub("", k) in GUARD
 
 
+def forms(word: str) -> set[str]:
+    """A word with and without its joined particle, both without the ending: "ثلاثة", "بثلاثة" and "الثلاث" share a
+    form, "ولم" and "ولا" do not."""
+    k = key(word)
+    return {re.sub("(?:ه|ا)$", "", x) if len(x) > 3 else x for x in (k, _PREFIX.sub("", k))}
+
+
+def _agrees(word: str, reading: str) -> bool:
+    return any(forms(word) & forms(x) for x in reading.split())
+
+
 def find_doubts(heard: list[Heard], a: list[str], b: list[str], suspects: list[dict[str, Any]] | None = None,
                 places: list[Place] | None = None) -> list[Doubt]:
     words = [h.w for h in heard]
@@ -72,12 +83,15 @@ def find_doubts(heard: list[Heard], a: list[str], b: list[str], suspects: list[d
             continue
         wa, wb = from_a.get(i, h.w), from_b.get(i, h.w)
         ka, kb = "".join(norm(wa)), "".join(norm(wb))
-        if h.a or h.b:
+        yes_a, yes_b = h.a or _agrees(h.w, wa), h.b or _agrees(h.w, wb)
+        if yes_a and yes_b:                         # the same word with another particle or ending
+            continue
+        if yes_a or yes_b:
             # one listener disagrees alone: only worth a mark when a ruling word stands against another one
-            other = wb if h.a else wa
-            if is_guard(h.w) and is_guard(other) and key(other) != keys[i]:
+            other = wb if yes_a else wa
+            if is_guard(h.w) and is_guard(other):
                 found[i] = Doubt(i, "ruling", [wa, wb])
-        elif ka and ka == kb and ka != keys[i]:
+        elif ka and ka == kb:
             if similarity(keys[i], ka) < 0.72 or is_guard(h.w) or is_guard(wa):
                 found[i] = Doubt(i, "ruling" if is_guard(h.w) or is_guard(wa) else "two", [wa, wb])
         elif ka and kb and any(is_guard(x) for x in [h.w, *wa.split(), *wb.split()]):
@@ -115,6 +129,15 @@ def _objects(text: str) -> list[dict[str, Any]]:
     return rows
 
 
+def _guess(why: str) -> str:
+    """The model's note, without any ayah or hadith it brings from memory: only the corpus may quote those."""
+    if re.search("صلى الله|قوله|قول الله|قال تعالى|الآية|حديث|[﴿«\"]", why):
+        why = re.split("[،,:؛]", why)[0]
+        if not why.startswith("لعل"):
+            return ""
+    return why.strip()[:140]
+
+
 def read_for_suspects(heard: list[Heard], models: ModelPool, *, per_line: int = 14) -> list[dict[str, Any]]:
     """Ask a model to read the text and point at words that can't be right where they stand. It only points: the
     word it names must be there, and nothing it writes enters the text. No model available: no suspects."""
@@ -129,7 +152,7 @@ def read_for_suspects(heard: list[Heard], models: ModelPool, *, per_line: int = 
     keys, out = [key(w) for w in words], []
     for row in _objects(reply.text):
         try:
-            line, wanted, why = int(row["line"]), norm(str(row["word"])), str(row.get("why") or "")[:140]
+            line, wanted, why = int(row["line"]), norm(str(row["word"])), _guess(str(row.get("why") or ""))
         except (KeyError, TypeError, ValueError):
             continue
         if not wanted or not 0 <= line < len(lines):

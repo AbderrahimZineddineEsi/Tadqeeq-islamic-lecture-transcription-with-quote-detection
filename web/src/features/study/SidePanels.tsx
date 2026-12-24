@@ -59,7 +59,7 @@ function DoubtRow({ doubt: d, shown, open, busy, onHear, onChange }: {
         <span className="mono" dir="ltr">{clock(d.t)}</span>
         <span>… {textOf(shown, Math.max(0, d.i - 4), d.i)} <mark>{word}</mark> {textOf(shown, d.i + 1, Math.min(shown.length, d.i + 5))} …</span>
       </button>
-      <span className="text-s text-ink-3">{d.why || t(`study.doubt.${d.kind}`)}</span>
+      <span className="text-s text-ink-3">{d.why ? t("study.machineGuess", { why: d.why }) : t(`study.doubt.${d.kind}`)}</span>
       {open && (
         <form
           className="flex flex-col gap-2"

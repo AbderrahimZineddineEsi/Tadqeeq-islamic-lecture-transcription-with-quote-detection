@@ -999,6 +999,7 @@ export const ar = {
   "study.doubt.reader": "لا يستقيم معناها هنا",
   "study.doubt.two": "سمعها الجهازان الآخران بلفظ آخر",
   "study.doubt.unclear": "لم يتضح الصوت",
+  "study.machineGuess": "تخمين الآلة: {why}",
   "study.othersHeard": "سُمعت أيضا:",
   "study.correctWord": "الكلمة الصحيحة",
   "study.isRight": "المكتوب صحيح",

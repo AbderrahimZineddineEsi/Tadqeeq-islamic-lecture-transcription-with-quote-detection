@@ -998,6 +998,7 @@ export const en: Record<MessageKey, string> = {
   "study.doubt.reader": "It makes no sense here",
   "study.doubt.two": "The other two heard another word",
   "study.doubt.unclear": "The sound was not clear",
+  "study.machineGuess": "The machine’s guess: {why}",
   "study.othersHeard": "Also heard as:",
   "study.correctWord": "The right words",
   "study.isRight": "It is right",
