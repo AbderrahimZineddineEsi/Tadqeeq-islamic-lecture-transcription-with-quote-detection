@@ -5,7 +5,7 @@ import { FEATURES } from "./v6.ts";
 import { detect, parseEngineChoice } from "./detect.ts";
 import { Finder } from "./v6-finder.ts";
 import { Speech } from "./v6-speech.ts";
-import { letterDistance, soundKey, withoutHonorifics } from "./v6-words.ts";
+import { introductions, letterDistance, soundKey, withoutHonorifics } from "./v6-words.ts";
 import { tokenizeText } from "./v3.js";
 import type { Corpus, Word } from "./types.ts";
 
@@ -39,6 +39,16 @@ describe("words", () => {
   });
   it("takes honorifics out", () => {
     expect(withoutHonorifics("قال النبي صلي الله عليه وسلم من غشنا".split(" "))).toEqual([0, 1, 6, 7]);
+  });
+});
+
+describe("introductions", () => {
+  const marked = (text: string) => { const w = text.split(" "), m = introductions(w); return w.filter((_, i) => m[i]).join(" "); };
+  it("marks the words before a quote, not the quote", () => {
+    expect(marked("ثم قال الله كم من فءه")).toBe("قال الله");
+    expect(marked("وعن ابن عباس قال قال رسول الله من لزم الاستغفار")).toBe("وعن ابن عباس قال قال رسول الله");
+    expect(marked("قل هو الله احد")).toBe("");
+    expect(marked("انما الاعمال بالنيات")).toBe("");
   });
 });
 

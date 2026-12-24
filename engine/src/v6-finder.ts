@@ -5,7 +5,7 @@
 // Aligning: each cluster is compared word by word, allowing gaps, wrong words and asides. A word that matches earns
 // what it would have cost in ordinary speech (v6-speech.ts), so the score says how much better "he is quoting this
 // text" explains the words than "he is just talking".
-import { letterDistance, sound, soundKey, withoutHonorifics } from "./v6-words.ts";
+import { introductions, letterDistance, sound, soundKey, withoutHonorifics } from "./v6-words.ts";
 import type { Speech } from "./v6-speech.ts";
 
 /** What the finder needs of a corpus unit (engine v5's units have these). */
@@ -100,13 +100,20 @@ export class Finder {
     if (keep.length < 2 || keep.length > WINDOW) return null;
     const spoken = keep.map((i) => part[i]), T = spoken.map((w) => this.wordId(w));
     // the whole unit is compared, so no place in it has to be known; very long texts are left to propose()
-    const found = this.align({ unit, from: 0, to: T.length - 1, dMin: this.start[unit] - T.length, dMax: this.start[unit + 1] }, T, this.speech.costs(spoken), keep);
+    const found = this.align({ unit, from: 0, to: T.length - 1, dMin: this.start[unit] - T.length, dMax: this.start[unit + 1] }, T, this.earnings(spoken), keep);
     let best: Proposal | null = null;
     for (const x of found) {
       for (const c of x.pairs) c[0] += lo;
       if (x.pairs[0][0] <= to && last(x)[0] >= from && (!best || x.raw > best.raw)) best = x;
     }
     return best;
+  }
+
+  /** What each spoken word proves when it is also in the text; words that introduce a quote prove nothing. */
+  private earnings(spoken: string[]): Float32Array {
+    const costs = this.speech.costs(spoken), intro = introductions(spoken);
+    for (let i = 0; i < costs.length; i++) if (intro[i]) costs[i] = 0;
+    return costs;
   }
 
   private wordId(w: string): number {
@@ -146,7 +153,7 @@ export class Finder {
     const keep = withoutHonorifics(tokens), n = keep.length;
     if (n < 2) return [];
     const spoken = keep.map((i) => tokens[i]), T = spoken.map((w) => this.wordId(w)), S = T.map((id) => this.keyOf[id]);
-    const costs = this.speech.costs(spoken);
+    const costs = this.earnings(spoken);
     const hits: number[] = [];           // place in the corpus minus place in speech, unit, first token, last token
     const look = (t: number, step: number) => {
       for (let skip = 0; skip < 2; skip++) {
@@ -227,7 +234,7 @@ export class Finder {
       if (step === 0) break;
       if (step === 1) {
         const id = T[a + i - 1], book = W[ja + j - 1], earned = costs[a + i - 1];
-        const gain = id === book ? earned : Math.min(earned, cost[book]) - this.misheard(id, book);
+        const gain = id === book ? earned : Math.min(earned, cost[book]) - Math.max(0, this.misheard(id, book));
         steps.push({ t: a + i - 1, j: ja + j - 1, gain, earned, exact: id === book, content: cost[book] > 6, gaps: 0, mismatches: 0, lost: 0 });
       } else {
         const hole = steps[steps.length - 1];   // the hole before this pair
@@ -258,6 +265,11 @@ export class Finder {
       if (sum > best) { best = sum; from = begin; to = k; }
     });
     if (to < from) return [];
+    // a verse may itself begin with "Allah said": taken back when the verse that follows is sure
+    if (this.units[unit].sourceType === "QURAN" && best >= 2 * O.minRaw) {
+      const follows = (k: number) => steps[k].exact && steps[k].earned === 0 && steps[k + 1].t === steps[k].t + 1 && steps[k + 1].j === steps[k].j + 1;
+      while (from > 0 && follows(from - 1)) from--;
+    }
     const rest = [...this.pieces(unit, steps.slice(0, from), keep), ...this.pieces(unit, steps.slice(to + 1), keep)];
     const x: Proposal = {
       unit, pairs: [], raw: 0, matched: 0, exact: 0, run: 0, runCost: 0, exactCost: 0, content: 0, fuzzy: 0,

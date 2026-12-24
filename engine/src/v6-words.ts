@@ -23,6 +23,27 @@ export function withoutHonorifics(words: readonly string[]): number[] {
   return keep;
 }
 
+const SAYS = /^[وفبكل]?(قال|قالت|يقول|تقول|قول|قوله|سمعت|حديث)$/, SPEAKER = new Set(["الله", "ربنا", "ربكم", "النبي", "الرسول", "نبينا", "رسول", "سبحانه", "تعالي", "المصطفي"]);
+const FROM = /^و?(عن|حديث)$/, TOLD = /^(انه|انها|قال|قالت|ان)$/;
+
+/** Marks the words that only introduce a quote: «قال الله», «وعن ابن عباس قال قال رسول الله». Books have them too, so
+ *  without this a verse or a hadith seems to begin in the sheikh's introduction. `words` come without honorifics. */
+export function introductions(words: readonly string[]): Uint8Array {
+  const out = new Uint8Array(words.length);
+  for (let i = 0; i < words.length; i++) {
+    if (FROM.test(words[i])) {
+      // the narrator: at most four words, up to "he said"
+      for (let k = i + 2; k <= i + 5 && k < words.length; k++) if (TOLD.test(words[k])) { out.fill(1, i, k + 1); break; }
+    }
+    if (SAYS.test(words[i]) || (i > 0 && out[i - 1] && words[i] === "ان")) {
+      let k = i + 1;
+      while (k < words.length && SPEAKER.has(words[k])) k += words[k] === "رسول" && words[k + 1] === "الله" ? 2 : 1;
+      if (k > i + 1) out.fill(1, i, k);
+    }
+  }
+  return out;
+}
+
 /** Letters that sound alike to a recogniser share one letter. */
 const SOUND: Record<string, string> = { ص: "س", ث: "س", ظ: "ض", ذ: "د", ط: "ت", ق: "ك", ح: "ه", ة: "ه" };
 export const sound = (c: string): string => SOUND[c] ?? c;
