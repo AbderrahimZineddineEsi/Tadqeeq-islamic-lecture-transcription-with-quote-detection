@@ -82,7 +82,7 @@ describe("detect", () => {
 
   test("bad options are refused with a clear message", () => {
     expect(() => detect(words, {} as never)).toThrow(/corpus/);
-    expect(() => detect(words, { corpus, engine: "v6" as never })).toThrow(/unknown engine "v6"/);
+    expect(() => detect(words, { corpus, engine: "v9" as never })).toThrow(/unknown engine "v6"/);
     expect(() => detect(words, { corpus, engine: "v4", profile: "loose" })).toThrow(/no profile "loose"/);
     expect(() => detect(words, { corpus, qiraat: "imaginary" })).toThrow(/unknown qira'ah/);
   });
