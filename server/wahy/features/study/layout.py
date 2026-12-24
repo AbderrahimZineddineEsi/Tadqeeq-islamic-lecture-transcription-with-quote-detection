@@ -119,7 +119,8 @@ def own_marks(words: list[str]) -> dict[int, list[str]]:
     return marks
 
 
-def lay_out(piece: Piece, heard: list[Heard], models: ModelPool, kind: str = "sharh") -> dict[str, Any]:
+def lay_out(piece: Piece, heard: list[Heard], models: ModelPool, kind: str = "sharh", *,
+            turn: int = 0) -> dict[str, Any]:
     """{"marks", "match", "changed", "model"} of one piece."""
     raw = [h.w for h in heard[piece.i:piece.j]]
     words = [bare(w) or w for w in raw]
@@ -129,7 +130,7 @@ def lay_out(piece: Piece, heard: list[Heard], models: ModelPool, kind: str = "sh
     for attempt in range(2):
         try:
             reply = models.ask("layout", prompt=note + "Input: " + " ".join(words) if note else " ".join(words),
-                               system=PROMPT, max_output_tokens=8000)
+                               system=PROMPT, max_output_tokens=8000, turn=turn + attempt)
         except AiError:
             if attempt or best:
                 break

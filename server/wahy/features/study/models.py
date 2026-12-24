@@ -41,10 +41,14 @@ class ModelPool:
         self._lock = threading.Lock()
         self.used: dict[str, dict[str, int]] = {}            # model → {calls, input_tokens, output_tokens}
 
-    def ask(self, role: str, *, prompt: str, avoid: str | None = None, **kwargs: Any) -> GeminiText:
-        """The reply of the first model of `role` that is still available. `avoid`: a model not to use."""
+    def ask(self, role: str, *, prompt: str, avoid: str | None = None, turn: int = 0, **kwargs: Any) -> GeminiText:
+        """The reply of the first model of `role` that is still available. `avoid`: a model not to use. `turn`: a
+        running number; odd ones start with the second model, so two free-tier limits are used side by side."""
         last: AiError | None = None
-        for model in self.roles[role]:
+        order = self.roles[role]
+        if turn % 2 and len(order) > 1:
+            order = [order[1], order[0], *order[2:]]
+        for model in order:
             if model == avoid or model in self._spent:
                 continue
             options = GeminiOptions(model=model, free_tier=self.free_tier, temperature=0.0,

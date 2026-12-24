@@ -253,12 +253,12 @@ class Pipeline:
             if saved is None:
                 self.check()
                 p = pieces[n]
-                saved = {"i": p.i, "j": p.j, **lay_out(p, heard, self.models, sections[p.section].kind)}
+                saved = {"i": p.i, "j": p.j, **lay_out(p, heard, self.models, sections[p.section].kind, turn=n)}
                 write_json(parts / f"{n}.json", saved)
             return saved
 
         self.progress(stage="layout", done=0, total=len(pieces))
-        with ThreadPoolExecutor(3) as pool:
+        with ThreadPoolExecutor(4) as pool:
             layouts = []
             futures = [pool.submit(one, n) for n in range(len(pieces))]
             try:
