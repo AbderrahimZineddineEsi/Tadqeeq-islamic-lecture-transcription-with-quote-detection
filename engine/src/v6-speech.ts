@@ -1,6 +1,6 @@
 // What ordinary scholarly speech looks like: word and word-pair counts from 40,000 written fatwas with their quotes
 // taken out, and, for phrases of two and three words of the Quran, how often the same fatwas write them as a verse or plainly.
-// Built by scripts/engine_v6/build_speech_stats.py; the file holds counts only, no text of the fatwas.
+// Built by scripts/engine_v6/build_speech_stats.ts; the file holds counts only, no text of the fatwas.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
