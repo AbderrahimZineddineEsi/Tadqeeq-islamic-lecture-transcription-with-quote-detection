@@ -14,6 +14,7 @@ Span kinds:  matn, bold, quote (ref = quote id), unmatched (looks like a quote, 
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -26,6 +27,8 @@ from wahy.features.study.quotes import Quote
 from wahy.features.study.text import bare, key
 
 LONG_PARA, MATN_LINE = 110, 8
+NEAR = 35                       # words a heading may move to reach the end of a sentence
+SHORT_READING = 60              # a passage this short stands under the heading of its explanation
 LINE_TYPES = {"- ": "item", "# ": "lead", "س: ": "question", "ج: ": "answer"}
 OPEN = {"{{": ("matn", "}}"), "«": ("quote", "»"), "﴿": ("ayah", "﴾")}
 CLOSE = {close: name for name, close in OPEN.values()}
@@ -121,9 +124,17 @@ def build(heard: list[Heard], sections: list[Section], pieces: list[Piece], layo
         marks += spans
         punct.update(after)
         halves.update(verse)
+    begins = _section_starts(sections, heard, punct, {p.i for p in pieces}, quotes)
+    for s, x in zip(sections, begins, strict=True):
+        if x != s.i:                                           # the old place is the middle of a sentence
+            lines = [line for line in lines if line[0] != s.i or line[1] != "para"]
+            if punct.get(s.i - 1) in (".", "؟", "!"):
+                del punct[s.i - 1]
+            if all(line[0] != x for line in lines):
+                lines.append((x, "para", 0))
     # a quote stays in one paragraph, wherever the model broke the line; only a new section can cut it
-    inside = {x for q in quotes for x in range(q.i + 1, q.j)} - {s.i for s in sections}
-    lines = [line for line in lines if line[0] not in inside]
+    inside = {x for q in quotes for x in range(q.i + 1, q.j)} - set(begins)
+    lines = [(i, kind, bisect_right(begins, i) - 1) for i, kind, _ in sorted(lines) if i not in inside]
     n = len(heard)
     blocks = [_Block(kind, i, lines[k + 1][0] if k + 1 < len(lines) else n, section)
               for k, (i, kind, section) in enumerate(lines)]
@@ -180,6 +191,26 @@ def build(heard: list[Heard], sections: list[Section], pieces: list[Piece], layo
     }
 
 
+def _section_starts(sections: list[Section], heard: list[Heard], punct: dict[int, str], cuts: set[int],
+                    quotes: list[Quote]) -> list[int]:
+    """Where each section's heading goes. The table of contents may begin a section inside a sentence when the listener
+    wrote no full stops there; the heading then moves to the nearest sentence end."""
+    quoted = {x for q in quotes for x in range(q.i + 1, q.j)}
+
+    def ends(x: int) -> bool:                                  # at a cut the layout model ends a sentence out of habit
+        w = heard[x - 1].w
+        return (w[-1:] in ".؟!?" and not w.endswith("...")) or (x not in cuts and punct.get(x - 1) in (".", "؟", "!"))
+
+    out: list[int] = []
+    for k, s in enumerate(sections):
+        x = s.i
+        if k and not ends(x):
+            lo, hi = max(out[-1] + 3, x - NEAR), min(s.j - 3, x + NEAR)
+            x = min((y for y in range(lo, hi + 1) if ends(y) and y not in quoted), key=lambda y: (abs(y - s.i), y), default=x)
+        out.append(x)
+    return out
+
+
 _FILLER = re.compile("^(?:ا{2,}|ا+ه+|ه{2,}|ا?م{2,})$")
 _MEANT = {"قال", "نعم", "الله"}
 
@@ -188,8 +219,10 @@ def quiet_words(heard: list[Heard], quoted: set[int]) -> list[int]:
     """Sounds that are not words (ااا), and the first of a small word said twice in a row (في في): a written tafrigh
     leaves them out. The page hides them and can show them; they stay in the text."""
     keys = [key(h.w) for h in heard]
+    loops = {k for k in range(len(keys)) if len(keys[k]) > 1 and k + 1 < len(keys) and keys[k + 1] == keys[k]
+             and any(len(set(keys[q:q + 4])) == 1 and q + 4 <= len(keys) for q in range(max(0, k - 2), k + 1))}
     return [k for k, w in enumerate(keys) if k not in quoted and (
-        bool(_FILLER.match(w)) or (0 < len(w) <= 3 and w not in _MEANT and k + 1 < len(keys) and keys[k + 1] == w))]
+        bool(_FILLER.match(w)) or k in loops or (0 < len(w) <= 3 and w not in _MEANT and k + 1 < len(keys) and keys[k + 1] == w))]
 
 
 def _join_continued(blocks: list[_Block], pieces: list[Piece], punct: dict[int, str]) -> list[_Block]:
@@ -299,6 +332,12 @@ def _has(book: MatnBook, words: list[str]) -> bool:
     return any(book.keys[k:k + len(keys)] == keys for k in range(len(book.keys) - len(keys) + 1))
 
 
+def _short_reading(sections: list[Section], k: int) -> bool:
+    """A few lines of the book, then their explanation: one part of the lesson, so one heading over both."""
+    return k + 1 < len(sections) and sections[k].kind == "matn" and sections[k + 1].kind == "sharh" \
+        and sections[k].j - sections[k].i <= SHORT_READING and sections[k].level == sections[k + 1].level
+
+
 def _with_headings(blocks: list[_Block], sections: list[Section], heard: list[Heard], review: Review
                    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     out: list[dict[str, Any]] = []
@@ -308,6 +347,11 @@ def _with_headings(blocks: list[_Block], sections: list[Section], heard: list[He
         if b.section != shown:
             shown = b.section
             s = sections[shown]
+            if shown and _short_reading(sections, shown - 1):      # its heading stands above the passage already
+                out.append(b.as_dict(len(out)))
+                continue
+            if _short_reading(sections, shown):
+                s = sections[shown + 1]
             own = review.titles.get(str(s.i))
             title = own if own is not None else s.title
             if title:

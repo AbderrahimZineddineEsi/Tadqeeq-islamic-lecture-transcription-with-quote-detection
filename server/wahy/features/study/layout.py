@@ -13,17 +13,19 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
 from wahy.core.ai.types import AiError
 from wahy.features.study.listen import UNCLEAR, Heard
 from wahy.features.study.models import ModelPool
 from wahy.features.study.outline import Section
-from wahy.features.study.text import bare, key, matcher
+from wahy.features.study.text import PUNCT, bare, key, matcher
 
 log = logging.getLogger("wahy.study")
 
 PIECE_WORDS = 220
+WALL = 45                    # words in a row without a mark: then another model is asked too
 # a mark token, or a word
 _TOKEN = re.compile(r"\n|\{\{|\}\}|\*\*|//|[«»﴿﴾]|(?<=\n)[#-] (?=\S)|^[#-] (?=\S)|(?<=\n)[سج]: (?=\S)|^[سج]: (?=\S)"
                     r"|[.،؛:؟!]|[^\s{}*«»﴿﴾.،؛:؟!/]+|/")
@@ -119,6 +121,12 @@ def own_marks(words: list[str]) -> dict[int, list[str]]:
     return marks
 
 
+def longest_run(n: int, marks: dict[int, list[str]]) -> int:
+    """The most words in a row without any punctuation or line break: a wall of text nobody can follow."""
+    stops = sorted({0, n, *(p for p, tokens in marks.items() if any(t == "\n" or t in PUNCT for t in tokens))})
+    return max((b - a for a, b in pairwise(stops)), default=0)
+
+
 def lay_out(piece: Piece, heard: list[Heard], models: ModelPool, kind: str = "sharh", *,
             turn: int = 0) -> dict[str, Any]:
     """{"marks", "match", "changed", "model"} of one piece."""
@@ -126,23 +134,30 @@ def lay_out(piece: Piece, heard: list[Heard], models: ModelPool, kind: str = "sh
     words = [bare(w) or w for w in raw]
     note = "This piece is a passage of the book read aloud: put its words in {{ }}, verse by verse if it is a poem. "\
         "Leave outside {{ }}, on a line of their own, words said to the reader (نعم، سم يا شيخ، أحسنت، بارك الله فيك).\n" \
-        if kind == "matn" else ""
+        if kind == "matn" else \
+        "In this piece listeners ask and the sheikh answers, often without a pause. Begin EVERY question with \"س: \" and " \
+        "EVERY answer with \"ج: \", each on a line of its own, also a short one (نعم، لا).\n" if kind == "question" else ""
     best: dict[str, Any] | None = None
-    for attempt in range(2):
+    tried: set[str] = set()
+    for _ in range(3):
         try:
             reply = models.ask("layout", prompt=note + "Input: " + " ".join(words) if note else " ".join(words),
-                               system=PROMPT, max_output_tokens=8000, turn=turn + attempt)
+                               system=PROMPT, max_output_tokens=8000, turn=turn, avoid=tried)
         except AiError:
-            if attempt or best:
+            if best:
                 break
             raise
+        tried.add(reply.model)
         text = re.sub(r"^\s*(?:Output:|```\w*)\s*|```\s*$", "", reply.text.replace("**\n", "**"))
         marks, match, changed = project(words, text)
-        if best is None or match > best["match"]:
-            best = {"marks": {str(k): v for k, v in marks.items()}, "match": round(match, 3), "changed": changed,
+        wall = longest_run(len(words), marks)
+        if best is None or (match >= 0.9, -max(wall, WALL), match) > (best["match"] >= 0.9, -max(best["wall"], WALL), best["match"]):
+            best = {"wall": wall, "marks": {str(k): v for k, v in marks.items()}, "match": round(match, 3), "changed": changed,
                     "model": reply.model}
-        if match >= 0.9:
+        if match >= 0.9 and wall <= WALL:
             break
+        if wall > WALL and "NO punctuation" not in note:
+            note += "The input has long stretches with NO punctuation. Add it, and start new paragraphs.\n"
     if best is None or best["match"] < 0.75:         # a copy this different can't place marks reliably
         return {"marks": {str(k): v for k, v in own_marks(raw).items()}, "match": best["match"] if best else 0.0,
                 "changed": [], "model": None}

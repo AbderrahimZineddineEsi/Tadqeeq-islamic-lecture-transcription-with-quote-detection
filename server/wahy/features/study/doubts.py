@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -139,14 +140,28 @@ def _guess(why: str) -> str:
     return why.strip()[:140]
 
 
-def read_for_suspects(heard: list[Heard], models: ModelPool, *, per_line: int = 14) -> list[dict[str, Any]]:
-    """Ask a model to read the text and point at words that can't be right where they stand. It only points: the
-    word it names must be there, and nothing it writes enters the text. No model available: no suspects."""
+def read_for_suspects(heard: list[Heard], models: ModelPool, *, part: int = 700) -> list[dict[str, Any]]:
+    """Ask models to read the text and point at words that can't be right where they stand: a small one part by part
+    (it finds more in a short text, and is always available), and a big one the whole lesson at once. They only point:
+    the word must be there, and nothing they write enters the text. No model available: no suspects."""
+    jobs = [("proof", max(0, i - 40), i + part) for i in range(0, len(heard), part)] + [("reader", 0, len(heard))]
+    with ThreadPoolExecutor(3) as pool:
+        found = [s for some in pool.map(lambda job: _suspects(heard, models, *job), jobs) for s in some]
+    out: list[dict[str, Any]] = []
+    for s in sorted(found, key=lambda s: (s["i"], not s["why"])):
+        if not out or s["i"] - out[-1]["i"] > 2:                    # the same place, named twice
+            out.append(s)
+    return out
+
+
+def _suspects(heard: list[Heard], models: ModelPool, role: str, start: int, stop: int, per_line: int = 14
+              ) -> list[dict[str, Any]]:
+    heard = heard[start:stop]
     words = [h.w for h in heard]
     lines = [words[i:i + per_line] for i in range(0, len(words), per_line)]
     prompt = "\n".join(f"{n}: {' '.join(line)}" for n, line in enumerate(lines))
     try:
-        reply = models.ask("reader", prompt=prompt, system=READER_PROMPT, max_output_tokens=32000)
+        reply = models.ask(role, prompt=prompt, system=READER_PROMPT, max_output_tokens=32000)
     except AiError as e:
         log.warning("no reading check: %s", e)
         return []
@@ -161,5 +176,5 @@ def read_for_suspects(heard: list[Heard], models: ModelPool, *, per_line: int = 
         lo = max(0, line * per_line - 3)
         hit = next((i for i in range(lo, min(len(keys), lo + per_line + 6)) if keys[i:i + len(wanted)] == wanted), None)
         if hit is not None:
-            out.append({"i": hit, "why": why})
+            out.append({"i": start + hit, "why": why})
     return out

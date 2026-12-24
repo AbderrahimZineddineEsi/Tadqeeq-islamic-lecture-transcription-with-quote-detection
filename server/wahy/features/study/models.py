@@ -28,6 +28,7 @@ ROLES: dict[str, list[str]] = {
                 "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
     "layout": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview",
                "gemini-flash-lite-latest"],
+    "proof": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"],
     "reader": ["gemini-3-flash-preview", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-3.5-flash"],
 }
 _SPENT = (404, 429, 500, 503)

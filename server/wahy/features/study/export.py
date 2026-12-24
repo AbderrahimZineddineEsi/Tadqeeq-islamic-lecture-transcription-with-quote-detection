@@ -25,6 +25,7 @@ from wahy.features.study.text import clock
 
 NOTICE = ("تفريغ آلي لم يراجعه إنسان. الكلام كلام الشيخ كما سمعته الآلة، والعناوين وعلامات الترقيم وتقسيم الفقرات من عمل "
           "الآلة. المواضع المعلَّمة تحتاج سماعًا، وقد يوجد خطأ لم يُعلَّم.")
+TEXT_SIGNS = "(؟) بعد الكلمة: تحتاج سماعًا."
 MATN_NOTE = "المتن كما قُرئ في الدرس، غير مقابل على نسخة."
 KIND_LABEL = {"question": "السؤال", "answer": "الجواب"}
 BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "microsoft-edge", "chrome")
@@ -187,7 +188,8 @@ def html(doc: dict[str, Any], *, printing: bool = False, word: bool = False) -> 
     listed = "".join(f"<li>{h.escape(n)}</li>" for n in notes)
     places = "".join(
         f'<li><i>{clock(d["t"])}</i> … {h.escape(t.of(max(0, d["i"] - 5), d["i"]))} <span class="doubt">'
-        f'{h.escape(t.of(d["i"], d["i"] + 1))}</span> {h.escape(t.of(d["i"] + 1, min(len(doc["words"]), d["i"] + 5)))} …</li>'
+        f'{h.escape(t.of(d["i"], d["i"] + 1))}</span> {h.escape(t.of(d["i"] + 1, min(len(doc["words"]), d["i"] + 5)))} …'
+        f'{" (" + h.escape(d["why"]) + ")" if d["why"] else ""}</li>'
         for d in doc["doubts"] if d["state"] == "open")
     source = f'<p class="src">{h.escape(info["url"])}</p>' if info.get("url") else ""
     return f"""<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
@@ -307,7 +309,17 @@ def pdf(page: str) -> bytes:
 def text(doc: dict[str, Any]) -> str:
     t = _Text(doc)
     info = doc["info"]
-    out = [info.get("title") or "تفريغ", info.get("sheikh") or "", NOTICE, ""]
+    doubts = sorted(d["i"] for d in doc["doubts"] if d["state"] == "open" and d["kind"] != "skipped")
+
+    def words(i: int, j: int, *, last_mark: bool = True) -> str:
+        """The words with (؟) after each one that should be heard again."""
+        out, at = [], i
+        for d in (k for k in doubts if i <= k < j):
+            out.append(f"{t.of(at, d + 1, last_mark=False)}(؟){t.mark(d + 1) if d + 1 < j or last_mark else ''}")
+            at = d + 1
+        return " ".join(x for x in [*out, t.of(at, j, last_mark=last_mark) if at < j else ""] if x)
+
+    out = [info.get("title") or "تفريغ", info.get("sheikh") or "", NOTICE, TEXT_SIGNS, ""]
     for b in doc["blocks"]:
         if b["type"] == "heading":
             out += ["", f"{'#' * b['level']} [{b['title']}]"]
@@ -319,12 +331,15 @@ def text(doc: dict[str, Any]) -> str:
             if q and q["as_book"]:
                 if i == q["i"]:
                     line.append(f"﴿{q['book']}﴾ [{reference(q)}]{t.mark(j)}")
-            elif q or kind == "unmatched":
-                line.append(f"«{t.of(i, j, last_mark=False)}»{t.mark(j)}")
+            elif q:
+                whole = f" [{reference(q)}]" if j == q["j"] else ""
+                line.append(f"«{words(i, j, last_mark=False)}»{whole}{t.mark(j)}")
+            elif kind == "unmatched":
+                line.append(f"«{words(i, j, last_mark=False)}» [لم نجده في كتبنا]{t.mark(j)}")
             elif kind == "matn":
-                line.append(f"({t.of(i, j, last_mark=False)}){t.mark(j)}")
+                line.append(f"({words(i, j, last_mark=False)}){t.mark(j)}")
             else:
-                line.append(t.of(i, j))
+                line.append(words(i, j))
         start = {"matn": "المتن: ", "item": "- ", "question": "السؤال: ", "answer": "الجواب: "}.get(b["type"], "")
         out.append(f"[{clock(doc['words'][b['i']][1])}] {start}{' '.join(x for x in line if x)}")
     return "\n".join(out) + "\n"

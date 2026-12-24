@@ -444,3 +444,81 @@ def test_the_two_halves_of_a_printed_verse_are_one_line_whatever_the_model_wrote
     for given, last in ((book, "para"), (None, "matn")):
         doc = build(all_words, sections, cut_pieces(all_words, sections), layout, quotes=[], maybe=[], doubts=[], book=given)
         assert doc["blocks"][-1]["type"] == last
+
+
+def _sections_page(texts, sections, marks):
+    from wahy.features.study.document import build
+    from wahy.features.study.layout import cut_pieces
+    from wahy.features.study.listen import Heard
+    heard = [Heard(w, k, k + 1) for k, w in enumerate(texts.split())]
+    pieces = cut_pieces(heard, sections)
+    layouts = [{"marks": {}, "match": 1, "changed": [], "model": "x", **m} for m in marks]
+    return build(heard, sections, pieces, layouts, quotes=[], maybe=[], doubts=[])
+
+
+def test_a_heading_never_stands_in_the_middle_of_a_sentence():
+    from wahy.features.study.outline import Section
+    text = "فقراءتها ركن من أركان الصلاة في كل ركعة. ومن الدروس أن فيها أقسام الناس الثلاثة كما سيأتي."
+    n = len(text.split())
+    doc = _sections_page(text, [Section(0, 7, "sharh", 1, "أ", "machine"), Section(7, n, "sharh", 1, "ب", "machine")],
+                [{"marks": {"7": ["."]}}, {}])
+    assert [(b["title"], b["i"]) for b in doc["blocks"] if b["type"] == "heading"] == [("أ", 0), ("ب", 8)]
+    assert doc["words"][6][2] == ""                       # the false full stop at the old place is gone
+
+
+def test_a_few_read_lines_and_their_explanation_share_one_heading():
+    from wahy.features.study.outline import Section
+    text = "وواجب وهو المنذور ونحوه. طيب بدأ الشيخ بذكر أنواع الصوم."
+    n = len(text.split())
+    def titles(level):
+        doc = _sections_page(text, [Section(0, 4, "matn", level, "قراءة", "machine"), Section(4, n, "sharh", 2, "شرح", "machine")], [{}, {}])
+        return [(b["title"], b["i"]) for b in doc["blocks"] if b["type"] == "heading"]
+    assert titles(2) == [("شرح", 0)]
+    assert titles(1) == [("قراءة", 0), ("شرح", 4)]        # the title of a whole chapter stays
+
+
+def test_the_reading_check_goes_part_by_part_and_joins_the_same_place():
+    from types import SimpleNamespace
+
+    from wahy.features.study.doubts import read_for_suspects
+    from wahy.features.study.listen import Heard
+    heard = [Heard(f"كلمة{'ابتثجحخدذر'[k % 10]}{'سشصضطظعغفق'[k // 10 % 10]}{'كلمنه'[k // 100 % 5]}", k, k + 1) for k in range(300)]
+    asked = []
+
+    class Models:
+        def ask(self, role, *, prompt, **_):
+            asked.append(role)
+            line = next((x for x in prompt.split("\n") if heard[150].w in x), None)
+            row = f'[{{"line":{line.split(":")[0]},"word":"{heard[150].w}","why":"لعلها غيرها"}}]' if line else "[]"
+            return SimpleNamespace(text=row)
+
+    assert read_for_suspects(heard, Models(), part=100) == [{"i": 150, "why": "لعلها غيرها"}]
+    assert sorted(asked) == ["proof", "proof", "proof", "reader"]
+
+
+def test_a_wall_of_text_is_laid_out_again_by_another_model():
+    from types import SimpleNamespace
+
+    from wahy.features.study.layout import Piece, lay_out
+    from wahy.features.study.listen import Heard
+    words = [f"كلمة{'ابتثجحخدذر'[k % 10]}{'سشصضطظعغفق'[k // 10]}" for k in range(80)]
+    used = []
+
+    class Models:
+        def ask(self, _role, *, avoid=(), **_):
+            used.append(set(avoid))
+            text = " ".join(words) if len(used) == 1 else " ".join(w + ("." if k % 20 == 19 else "") for k, w in enumerate(words))
+            return SimpleNamespace(text=text, model=f"m{len(used)}")
+
+    out = lay_out(Piece(0, 0, 80), [Heard(w, k, k + 1) for k, w in enumerate(words)], Models())
+    assert out["model"] == "m2" and out["wall"] == 20 and used == [set(), {"m1"}]
+
+
+def test_the_plain_text_marks_what_must_be_heard_and_what_was_not_found():
+    from wahy.features.study.export import text
+    doc = {"info": {}, "fixes": [], "quiet": [], "quotes": {}, "toc": [], "blocks": [
+        {"id": "b0", "type": "para", "i": 0, "j": 6, "spans": [{"kind": "unmatched", "i": 3, "j": 6, "as": "hadith"}]}],
+        "words": [[w, 0, "." if k == 5 else ""] for k, w in enumerate("وقد يصوم مكة من قال كذا".split())],
+        "doubts": [{"i": 1, "kind": "reader", "state": "open"}, {"i": 5, "kind": "two", "state": "open"},
+                   {"i": 0, "kind": "two", "state": "done"}]}
+    assert text(doc).strip().endswith("وقد يصوم(؟) مكة «من قال كذا(؟)» [لم نجده في كتبنا].")
