@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { detect, parseEngineChoice } from "./detect.ts";
+import { Finder } from "./v6-finder.ts";
+import { Speech } from "./v6-speech.ts";
+import { letterDistance, soundKey, withoutHonorifics } from "./v6-words.ts";
+import { tokenizeText } from "./v3.js";
+import type { Corpus, Word } from "./types.ts";
+
+const AYAT = [
+  { s: 17, a: 33, t: "وَلَا تَقْتُلُوا النَّفْسَ الَّتِي حَرَّمَ اللَّهُ إِلَّا بِالْحَقِّ وَمَن قُتِلَ مَظْلُومًا فَقَدْ جَعَلْنَا لِوَلِيِّهِ سُلْطَانًا" },
+  { s: 25, a: 58, t: "وَتَوَكَّلْ عَلَى الْحَيِّ الَّذِي لَا يَمُوتُ وَسَبِّحْ بِحَمْدِهِ وَكَفَىٰ بِهِ بِذُنُوبِ عِبَادِهِ خَبِيرًا" },
+  { s: 50, a: 33, t: "مَّنْ خَشِيَ الرَّحْمَٰنَ بِالْغَيْبِ وَجَاءَ بِقَلْبٍ مُّنِيبٍ" },
+  { s: 50, a: 34, t: "ادْخُلُوهَا بِسَلَامٍ ذَٰلِكَ يَوْمُ الْخُلُودِ" },
+];
+const HADITHS = [
+  { id: "Muslim:1", book: "Muslim", ref: "صحيح مسلم (1)", t: "", matn: "مَنْ غَشَّنَا فَلَيْسَ مِنَّا" },
+  { id: "Tirmidhi:2", book: "Tirmidhi", ref: "سنن الترمذي (2)", t: "", matn: "كُلُّ بَنِي آدَمَ خَطَّاءٌ وَخَيْرُ الْخَطَّائِينَ التَّوَّابُونَ" },
+  { id: "Bukhari:3", book: "Bukhari", ref: "صحيح البخاري (3)", t: "", matn: Array.from({ length: 8 }, (_, k) => [
+    "نَضَّرَ اللَّهُ امْرَأً سَمِعَ مَقَالَتِي", "فَوَعَاهَا وَحَفِظَهَا وَبَلَّغَهَا", "فَرُبَّ حَامِلِ فِقْهٍ غَيْرُ فَقِيهٍ", "وَرُبَّ مُبَلَّغٍ أَوْعَى مِنْ سَامِعٍ",
+    "لِيُبَلِّغِ الشَّاهِدُ الْغَائِبَ", "عَلَيْكُمْ بِالصِّدْقِ فَإِنَّ الصِّدْقَ يَهْدِي", "إِلَى الْبِرِّ وَإِنَّ الْبِرَّ يَهْدِي", "إِلَى الْجَنَّةِ وَإِيَّاكُمْ وَالْكَذِبَ",
+  ][k]).join(" ") },
+] as any[];
+const corpus: Corpus = { ayat: AYAT, hadiths: HADITHS };
+const words = (text: string): Word[] => text.split(" ").map((word, k) => ({ word, start: k, end: k + 1 }));
+const FILLER = "نعم هذا الكلام الذي ذكره الشيخ في الدرس السابق يحتاج الى بيان وتوضيح للاخوة الحاضرين".split(" ");
+const filler = (n: number) => Array.from({ length: n }, (_, k) => FILLER[k % FILLER.length]).join(" ");
+
+describe("words", () => {
+  it("gives a misheard word the key of the right one", () => {
+    expect(soundKey("الصلاه")).toBe(soundKey("وبالصلاه".slice(0)));
+    expect(soundKey("الطير")).toBe(soundKey("التير"));
+  });
+  it("counts letters that sound alike as half", () => {
+    expect(letterDistance("النفس", "النفص", 2)).toBe(0.5);
+    expect(letterDistance("كتاب", "مدرسه", 2)).toBe(3);
+  });
+  it("takes honorifics out", () => {
+    expect(withoutHonorifics("قال النبي صلي الله عليه وسلم من غشنا".split(" "))).toEqual([0, 1, 6, 7]);
+  });
+});
+
+describe("the finder", () => {
+  const units = [...AYAT.map((x) => ["QURAN", x.t]), ...HADITHS.map((x) => ["HADITH", x.matn])]
+    .map(([sourceType, t], k) => ({ sourceType, unitId: String(k), normWords: tokenizeText(t).map((w: any) => w.norm) }));
+  const finder = new Finder(units, new Speech());
+  const norms = (text: string): string[] => tokenizeText(text).map((w: any) => w.norm);
+
+  it("finds a verse in badly recognised words", () => {
+    const found = finder.propose(norms(`${filler(12)} ولا تقذ النسى التي حرم الله إلا بالحق ${filler(12)}`));
+    const best = found.filter((x) => x.unit === 0).sort((a, b) => b.raw - a.raw)[0];
+    expect(best.pairs[0]).toEqual([12, 0]);
+    expect(best.pairs.at(-1)).toEqual([19, 7]);
+  });
+  it("finds verse words woven into speech", () => {
+    const found = finder.propose(norms("فالمؤمن يتوكل على الحي الذي لا يموت في كل اموره"));
+    expect(found.some((x) => x.unit === 1 && x.run >= 5)).toBe(true);
+  });
+  it("keeps one long quote whole across two windows", () => {
+    const quote = tokenizeText(HADITHS[2].matn).length;
+    const found = finder.propose(norms(`${filler(1585)} ${HADITHS[2].matn} ${filler(300)}`)).filter((x) => x.unit === 6);
+    const best = found.sort((a, b) => b.pairs.length - a.pairs.length)[0];
+    expect([best.pairs[0][0], best.pairs.at(-1)![0]]).toEqual([1585, 1585 + quote - 1]);
+  });
+});
+
+describe("engine v6", () => {
+  it("is a choice beside v5", () => {
+    expect(parseEngineChoice("v6:loose")).toEqual({ engine: "v6", profile: "loose" });
+  });
+  it("returns findings of v5's shape, sure ones first class and doubtful ones only when asked", () => {
+    const lecture = words(`${filler(20)} قال الله تعالى من خشي الرحمن بالغيب وجاء بقلب منيب ادخلوها بسلام ذلك يوم الخلود ${filler(20)} وقال صلى الله عليه وسلم من غشنا فليس منا رواه مسلم ${filler(20)}`);
+    const found = detect(lecture, { corpus, engine: "v6" });
+    expect(found.map((f) => f.unitId)).toEqual(expect.arrayContaining(["50:33", "50:34", "Muslim:1"]));
+    for (const f of found) {
+      expect(f.needsCheck).toBe(false);
+      expect(f.probability).toBeGreaterThan(0);
+      expect(f.canonicalText.length).toBeGreaterThan(5);
+      expect(lecture[f.wordStartIdx]).toBeDefined();
+    }
+    const loose = detect(lecture, { corpus, engine: "v6", profile: "loose" });
+    expect(loose.length).toBeGreaterThanOrEqual(found.length);
+  });
+  it("finds nothing in plain speech", () => {
+    expect(detect(words(filler(300)), { corpus, engine: "v6" })).toEqual([]);
+  });
+});

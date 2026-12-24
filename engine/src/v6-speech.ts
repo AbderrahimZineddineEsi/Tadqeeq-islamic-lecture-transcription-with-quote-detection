@@ -1,5 +1,5 @@
 // What ordinary scholarly speech looks like: word and word-pair counts from 40,000 written fatwas with their quotes
-// taken out, and, for three-word phrases of the Quran, how often the same fatwas write them as a verse or plainly.
+// taken out, and, for phrases of two and three words of the Quran, how often the same fatwas write them as a verse or plainly.
 // Built by scripts/engine_v6/build_speech_stats.py; the file holds counts only, no text of the fatwas.
 import fs from "node:fs";
 import path from "node:path";
@@ -58,8 +58,8 @@ export class Speech {
     return out;
   }
 
-  /** [times written as a verse, times written plainly] for a three-word phrase of the Quran. */
-  asVerse(a: string, b: string, c: string): [number, number] {
-    return this.verses.get(`${a} ${b} ${c}`) ?? [0, 0];
+  /** [times written as a verse, times written plainly] for two or three neighbouring words of the Quran. */
+  asVerse(...phrase: string[]): [number, number] {
+    return this.verses.get(phrase.join(" ")) ?? [0, 0];
   }
 }

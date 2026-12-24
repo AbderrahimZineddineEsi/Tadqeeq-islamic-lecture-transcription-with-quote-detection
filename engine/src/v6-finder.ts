@@ -271,16 +271,6 @@ export class Finder {
     }
     return out;
   }
-
-  /** How written fatwas treat the most verse-like three words of a stretch. */
-  verseUse(tokens: string[], from: number, to: number): { verseShare: number; verseSeen: number } {
-    let verseShare = 0, verseSeen = 0;
-    for (let i = from; i + 2 <= to; i++) {
-      const [asVerse, plain] = this.speech.asVerse(tokens[i], tokens[i + 1], tokens[i + 2]);
-      verseShare = Math.max(verseShare, (asVerse + 0.3) / (asVerse + plain + 1)); verseSeen = Math.max(verseSeen, asVerse);
-    }
-    return { verseShare, verseSeen };
-  }
 }
 
 /** Two overlapping agreements with the same text: the better one, or both in one when each continues the other (a

@@ -27,14 +27,18 @@ export interface Candidate {
 export const FEATURES = [
   "raw", "runCost", "exactCost", "rawPerWord", "matched", "exact", "run", "content", "fuzzy", "fuzzyShare", "gaps",
   "mismatches", "topShare", "density", "coverage", "unitLength", "fromStart", "isQuran", "rawPerToken", "runShare",
-  "exactShare", "whole", "homes", "beaten", "otherKind", "verseShare", "verseSeen",
-  "cue", "hadithWord", "honorific", "said", "quranWord", "cueNear",
+  "exactShare", "whole", "homes", "beaten", "otherKind", "toEnd",
+  "verseShare", "verseSeen", "verseMean", "pairShare", "pairSeen",
+  "cue", "hadithWord", "honorific", "said", "quranWord", "cueNear", "verseAfter", "sourceAfter",
+  "elsewhere", "chain",
   "v5Pass", "v5Score", "v5Ratio", "v5SameUnit", "v5Coverage", "v5Run", "v5Content",
 ] as const;
 
 const HADITH_WORDS = new Set("حديث الحديث بحديث لحديث حديثي وحديث احاديث روايه الروايه لفظ".split(" "));
 const SAID = new Set("قال يقول قول بقول لقول قوله بقوله لقوله وقال فقال ويقول كقول وقوله الرسول النبي نبينا".split(" "));
 const QURAN_WORDS = new Set("تعالي وعلا وجل سبحانه الايه ايه القران".split(" "));
+const AFTER_VERSE = new Set("الايه الايات الايتين الاية".split(" "));
+const AFTER_HADITH = new Set("رواه اخرجه متفق ورواه واخرجه الحديث روي خرجه".split(" "));
 const BOOKS = ["Bukhari", "Muslim", "AbiDawud", "Tirmidhi", "Nasai", "IbnMajah", "Muwatta", "Nawawi40", "Qudsi40"];
 const FAR = 12;
 
@@ -54,9 +58,13 @@ export class WahyEngineV6 extends Base {
     if (tokens.length < 2) return [];
     const words: string[] = tokens.map((t: Any) => t.norm);
     const all: Candidate[] = this.candidates(transcript, words);
-    this.model ??= new DecisionModel(FEATURES);
+    this.loadModel();
     for (const c of all) c.p = this.model.probability(c.features);
     return this.select(all, tokens, words);
+  }
+
+  loadModel(): void {
+    this.model ??= new DecisionModel(FEATURES);
   }
 
   /** Every place that may be a quote, from both searches, with its measurements. */
@@ -80,6 +88,24 @@ export class WahyEngineV6 extends Base {
     all.sort((a, b) => a.s - b.s);
     const longest = all.reduce((m, c) => Math.max(m, c.e - c.s), 0);
     for (const c of all) c.v5 = bestGroup(groups, c);
+    const places = new Map<string, Candidate[]>();
+    for (const c of all) { const at = places.get(c.unit.unitId); if (at) at.push(c); else places.set(c.unit.unitId, [c]); }
+    // a teacher comes back to the text he explains, and reads verses one after the other
+    const nearby = (c: Candidate): { elsewhere: number; chain: number } => {
+      let elsewhere = 0, chain = 0;
+      for (const o of places.get(c.unit.unitId)!) {
+        if (shared(o, c) === 0 && Math.abs(o.s - c.s) < 600) elsewhere = Math.max(elsewhere, o.x.raw);
+      }
+      if (c.kind === "QURAN") {
+        for (const d of [-1, 1]) {
+          for (const o of places.get(`${c.unit.surah}:${c.unit.ayah + d}`) ?? []) {
+            const gap = d < 0 ? c.s - o.e : o.s - c.e;
+            if (gap > 0 && gap <= 8) chain = Math.max(chain, o.x.raw);
+          }
+        }
+      }
+      return { elsewhere, chain };
+    };
     all.forEach((c, i) => {
       // the candidates that explain the same words
       let homes = 0, best = 0, other = 0;
@@ -91,12 +117,12 @@ export class WahyEngineV6 extends Base {
         if (o.x.raw >= 0.9 * c.x.raw) homes++;
         best = Math.max(best, o.x.raw);
       }
-      c.features = this.featuresOf(c, words, homes, best, other);
+      c.features = this.featuresOf(c, words, homes, best, other, nearby(c));
     });
     return all;
   }
 
-  featuresOf(c: Candidate, words: string[], homes: number, best: number, other: number): number[] {
+  featuresOf(c: Candidate, words: string[], homes: number, best: number, other: number, around: { elsewhere: number; chain: number }): number[] {
     const { x, unit, s, e } = c, n = e - s + 1, quran = c.kind === "QURAN", m = Math.max(1, x.matched);
     const near = [FAR, FAR, FAR, FAR];
     for (let k = 1; k < FAR && s - k >= 0; k++) {
@@ -108,17 +134,41 @@ export class WahyEngineV6 extends Base {
     }
     const listed = (QuotationMatcherJS.prototype as Any)._hasCitationCue(words, s, quran ? "QURAN" : "HADITH", e + 1);
     const cue = quran ? Number(listed || this._qawlCue(words, s)) : Math.max(Number(listed), this._hadithCueStrength(words, s, e + 1));
-    const { verseShare, verseSeen } = quran ? this.finder.verseUse(words, s, e) : { verseShare: 0, verseSeen: 0 };
+    let verseAfter = 0, sourceAfter = 0;
+    for (let k = 1; k <= 6 && e + k < words.length; k++) {
+      if (AFTER_VERSE.has(words[e + k])) verseAfter = 1;
+      if (AFTER_HADITH.has(words[e + k])) sourceAfter = 1;
+    }
     const v = c.v5?.ev, t = v?.t0;
     return [
       x.raw, x.runCost, x.exactCost, x.raw / m, x.matched, x.exact, x.run, x.content, x.fuzzy, x.fuzzy / m, x.gaps,
       x.mismatches, x.top / Math.max(1, x.raw), x.matched / n, x.matched / unit.normWords.length, Math.min(60, unit.normWords.length),
       Number(x.pairs[0][1] === 0), Number(quran), x.raw / n, x.run / n,
       x.exact / n, Number(x.run >= n - 1 && n >= 3), Math.min(homes, 30), best / Math.max(1, x.raw), other / Math.max(1, x.raw),
-      verseShare, Math.log1p(verseSeen),
-      cue, ...near, Math.min(near[0], near[1]) <= 3 ? x.runCost : 0,
+      Number(x.pairs[x.pairs.length - 1][1] === unit.normWords.length - 1),
+      ...(quran ? this.asVerse(words, s, e) : [0, 0, 0, 0, 0]),
+      cue, ...near, Math.min(near[0], near[1]) <= 3 ? x.runCost : 0, verseAfter, sourceAfter,
+      Math.min(60, around.elsewhere), Math.min(60, around.chain),
       Number(Boolean(v?.pass)), v?.S ?? 0, v ? v.S / v.th.cand : 0, Number(t?.unit === unit), t?.coverage ?? 0, t?.exactRun ?? 0, t?.content ?? 0,
     ];
+  }
+
+  /** How written fatwas treat the phrases of a stretch: as a verse, or as plain words. Best share, how often seen and
+   *  mean share of three-word phrases, then best share and how often seen of two-word phrases. */
+  asVerse(words: string[], s: number, e: number): number[] {
+    const out = [0, 0, 0, 0, 0];
+    let sum = 0;
+    for (const size of [3, 2]) {
+      const at = size === 3 ? 0 : 3;
+      for (let i = s; i + size - 1 <= e; i++) {
+        const [asVerse, plain] = this.speech.asVerse(...words.slice(i, i + size));
+        const share = (asVerse + 0.3) / (asVerse + plain + 1);
+        out[at] = Math.max(out[at], share); out[at + 1] = Math.max(out[at + 1], Math.log1p(asVerse));
+        if (size === 3) sum += share;
+      }
+    }
+    out[2] = e - s >= 2 ? sum / (e - s - 1) : 0;
+    return out;
   }
 
   /** One finding per quote: the candidate that explains the most words, with the other texts that have the same words. */
