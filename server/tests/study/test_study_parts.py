@@ -302,9 +302,9 @@ def test_a_guess_never_brings_a_hadith_from_memory():
 
 
 def test_a_quote_never_swallows_the_sheikhs_own_words():
-    from wahy.features.study.quotes import _trim
+    from wahy.features.study.quotes import _stretches
     def kept(heard, book, quran=False):
-        lo, hi, blo, bhi, whole = _trim(list(enumerate(heard.split())), book.split(), quran)
+        lo, hi, blo, bhi, whole = _stretches(list(enumerate(heard.split())), book.split(), quran)[0]
         return " ".join(heard.split()[lo:hi]), " ".join(book.split()[blo:bhi]), whole
     # past the end of an ayah he began to explain it
     assert kept("سواء العاكف فيه والبات ولكن لم يرد", "سواء العاكف فيه والباد ومن يرد", True)[0].startswith("سواء العاكف فيه والبات")
@@ -317,3 +317,12 @@ def test_a_quote_never_swallows_the_sheikhs_own_words():
     assert kept("وأتموا الحج يعني والعمرة لله", "وأتموا الحج والعمرة لله", True) == \
         ("وأتموا الحج يعني والعمرة لله", "وأتموا الحج والعمرة لله", False)
     assert kept("يا أيها الذين آمنوا", "يأيها الذين ءامنوا", True)[2]
+
+
+def test_an_ayah_explained_piece_by_piece_is_marked_piece_by_piece():
+    from wahy.features.study.quotes import _stretches
+    heard = "يبتغون إلى ربهم الوسيلة أي القرب منه جل وعلا ويرجون رحمته وهذا الرجاء ويخافون عذابه".split()
+    book = "يبتغون إلى ربهم الوسيلة أيهم أقرب ويرجون رحمته ويخافون عذابه".split()
+    got = _stretches(list(enumerate(heard)), book, True)
+    assert [" ".join(heard[a:b]) for a, b, *_ in got] == ["يبتغون إلى ربهم الوسيلة", "ويرجون رحمته", "ويخافون عذابه"]
+    assert all(x[4] for x in got)
