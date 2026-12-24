@@ -77,6 +77,11 @@ class MatnBook:
             return None
         a0, a1 = lo + solid[0].a, lo + solid[-1].a + solid[-1].size
         b0, b1 = solid[0].b, solid[-1].b + solid[-1].size
+        # a last or first word read another way (والثناء for والثنا) still belongs to its half of the verse
+        while b1 < n and n - b1 <= 2 and a1 < len(self.keys) and self.place[a1] == self.place[a1 - 1]:
+            a1, b1 = a1 + 1, b1 + 1
+        while 0 < b0 <= 2 and a0 > 0 and self.place[a0 - 1] == self.place[a0]:
+            a0, b0 = a0 - 1, b0 - 1
         coverage = sum(b.size for b in blocks if b0 <= b.b < b1) / n
         if coverage < least:
             return None

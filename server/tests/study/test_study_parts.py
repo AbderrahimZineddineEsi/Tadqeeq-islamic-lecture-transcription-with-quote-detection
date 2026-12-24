@@ -418,3 +418,29 @@ def test_a_long_part_is_divided_and_keeps_its_title():
     assert {s.kind for s in got[1:]} == {"sharh"}
     kept = make_outline(heard, Models((whole, True), *[("[", False)] * 3))
     assert [s.title for s in kept] == ["المقدمة", "الشرح"]
+
+
+def test_the_two_halves_of_a_printed_verse_are_one_line_whatever_the_model_wrote():
+    from wahy.features.study.document import build
+    from wahy.features.study.layout import cut_pieces
+    from wahy.features.study.listen import Heard
+    from wahy.features.study.matn import MatnBook
+    from wahy.features.study.outline import Section
+    heard = [Heard(w, k, k + 1) for k, w in enumerate(
+        "فلله كل الحمد والمجد والثناء فمن أجل ذا كل إلى الله يقصد تسبحه الأملاك والأرض والسماء".split())]
+    book = MatnBook("فَلِلَّهِ كُلُّ الْحَمْدِ وَالْمَجْدِ وَالثَّنَا *** فَمِنْ أَجْلِ ذَا كُلٌّ إِلَى اللهِ يَقْصِدُ\n"
+                    "تُسَبِّحُهُ الْأَمْلَاكُ وَالْأَرْضُ وَالسَّمَا *** وَكُلُّ جَمِيعِ الْخَلْقِ حَقًّا وَتَحْمَدُ")
+    n, sections = len(heard), [Section(0, len(heard), "matn", 1, "قراءة", "machine")]
+    layout = [{"marks": {"0": ["{{"], "5": ["\n"], "12": ["\n"], str(n): ["}}"]}, "match": 1, "changed": [], "model": "x"}]
+    doc = build(heard, sections, cut_pieces(heard, sections), layout, quotes=[], maybe=[], doubts=[], book=book)
+    lines = [b["printed"]["lines"] for b in doc["blocks"] if b["type"] == "matn"]
+    assert [len(x[0]) for x in lines] == [2, 1]
+    assert lines[0][0][0].endswith("وَالثَّنَا") and lines[1][0][0].endswith("وَالسَّمَا")
+    # what the pasted book does not have is the sheikh's own talk; without a book it stays marked as read
+    other = [Heard(w, 99, 99) for w in "ونبدأ الآن بقراءة هذه المنظومة التي تنشر لأول مرة".split()]
+    layout[0]["marks"][str(n)] = ["\n"]
+    layout[0]["marks"][str(n + 9)] = ["}}"]
+    all_words, sections = heard + other, [Section(0, n + 9, "matn", 1, "قراءة", "machine")]
+    for given, last in ((book, "para"), (None, "matn")):
+        doc = build(all_words, sections, cut_pieces(all_words, sections), layout, quotes=[], maybe=[], doubts=[], book=given)
+        assert doc["blocks"][-1]["type"] == last

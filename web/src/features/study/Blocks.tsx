@@ -67,10 +67,10 @@ function MatnBlock({ block, ctx, time, cards }: { block: Block; ctx: BlockContex
           {block.printed.lines.map((line, n) => (
             <p key={n} className={line.length === 2 ? "verse" : undefined}>{line.length === 2 ? line.map((half, k) => <span key={k}>{half}</span>) : line[0]}</p>
           ))}
-          <details>
+          {(block.printed.differs.length > 0 || ctx.literal) && <details>
             <summary>{t(block.printed.differs.length ? "study.matnHeardDiffers" : "study.matnHeard", { n: block.printed.differs.length })}</summary>
             <p className="heard">{heard}</p>
-          </details>
+          </details>}
         </div>
       ) : (
         <div>

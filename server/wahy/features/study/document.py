@@ -131,15 +131,23 @@ def build(heard: list[Heard], sections: list[Section], pieces: list[Piece], layo
     held = marks + [{"kind": "quote", "i": q.i, "j": q.j} for q in quotes]
     blocks = [b for x in blocks for b in _split_long(x, punct, held)]
     blocks = [b for x in blocks for b in _matn_lines(x, marks, sections)]
+    if book:
+        blocks = _join_halves(blocks, heard, book)
     spans = _final_spans(marks, quotes, halves)
     for b in blocks:
         b.spans = [{**s, "i": max(s["i"], b.i), "j": min(s["j"], b.j)} for s in spans if s["i"] < b.j and s["j"] > b.i]
         if any(s["kind"] == "half" for s in b.spans) and b.type in ("para", "matn"):
             b.extra["verse"] = True
         if b.type == "matn" and book:
-            hit = book.find([bare(h.w) for h in heard[b.i:b.j]])
+            hit = book.find([bare(h.w) for h in heard[b.i + b.extra.get("intro", 0):b.j]])
             if hit:
                 b.extra["printed"] = hit.as_dict()
+    matn = [b for b in blocks if b.type == "matn"]
+    found = [b for b in matn if "printed" in b.extra]
+    if found and len(found) * 3 >= len(matn):                 # it is the right book: what it does not have is the sheikh's own talk
+        for b in matn:
+            if "printed" not in b.extra:
+                b.type, b.extra = "para", {}
     ayat = {x for q in quotes if q.as_book for x in range(q.i, q.j)}
     for b in blocks:                                           # an ayah read aloud is Quran, not the matn of a book
         if b.type == "matn" and "printed" not in b.extra and sum(x in ayat for x in range(b.i, b.j)) >= 0.8 * (b.j - b.i):
@@ -258,6 +266,23 @@ def _final_spans(marks: list[dict[str, Any]], quotes: list[Quote], halves: set[i
         out.append(span)
     out += [{"kind": "half", "i": x, "j": x + 1} for x in halves]
     return sorted(out, key=lambda s: (s["i"], s["kind"] == "half"))
+
+
+def _join_halves(blocks: list[_Block], heard: list[Heard], book: MatnBook) -> list[_Block]:
+    """Two matn lines that are the two halves of one printed verse become one line, whatever the model wrote."""
+    def halves(i: int, j: int) -> int:
+        hit = book.find([bare(h.w) for h in heard[i:j]]) if 2 <= j - i <= 24 else None
+        return len(hit.lines[0]) if hit and len(hit.lines) == 1 else 0
+
+    out: list[_Block] = []
+    for b in blocks:
+        before = out[-1] if out else None
+        if before and before.type == b.type == "matn" and before.section == b.section \
+                and halves(before.i, before.j) == halves(b.i, b.j) == 1 and halves(before.i, b.j) == 2:
+            before.j = b.j
+        else:
+            out.append(b)
+    return out
 
 
 def _check_matn_phrases(blocks: list[_Block], heard: list[Heard], book: MatnBook) -> None:
