@@ -140,6 +140,11 @@ def build(heard: list[Heard], sections: list[Section], pieces: list[Piece], layo
             hit = book.find([bare(h.w) for h in heard[b.i:b.j]])
             if hit:
                 b.extra["printed"] = hit.as_dict()
+    ayat = {x for q in quotes if q.as_book for x in range(q.i, q.j)}
+    for b in blocks:                                           # an ayah read aloud is Quran, not the matn of a book
+        if b.type == "matn" and "printed" not in b.extra and sum(x in ayat for x in range(b.i, b.j)) >= 0.8 * (b.j - b.i):
+            b.type, b.extra = "para", {}
+            b.spans = [s for s in b.spans if s["kind"] != "matn"]
     for b, after in zip(blocks, [*blocks[1:], None], strict=True):       # the note about the matn stands once, after it
         if b.type == "matn":
             b.extra["last"] = after is None or after.type != "matn" or after.section != b.section

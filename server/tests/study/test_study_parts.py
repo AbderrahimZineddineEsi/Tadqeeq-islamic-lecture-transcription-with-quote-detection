@@ -326,3 +326,20 @@ def test_an_ayah_explained_piece_by_piece_is_marked_piece_by_piece():
     got = _stretches(list(enumerate(heard)), book, True)
     assert [" ".join(heard[a:b]) for a, b, *_ in got] == ["يبتغون إلى ربهم الوسيلة", "ويرجون رحمته", "ويخافون عذابه"]
     assert all(x[4] for x in got)
+
+
+def test_an_ayah_read_aloud_is_not_the_matn_of_a_book():
+    from wahy.features.study.document import build
+    from wahy.features.study.export import html, text
+    from wahy.features.study.layout import cut_pieces
+    from wahy.features.study.listen import Heard
+    from wahy.features.study.outline import Section
+    from wahy.features.study.quotes import Quote
+    heard = [Heard(w, k, k + 1) for k, w in enumerate("مالك يوم الدين قال المصنف وجوب الصوم ثابت".split())]
+    sections = [Section(0, 8, "matn", 1, "قراءة", "machine")]
+    pieces = cut_pieces(heard, sections)
+    layout = [{"marks": {"0": ["{{"], "3": ["}}", ".", "\n", "{{"], "8": ["}}", "."]}, "match": 1, "changed": [], "model": "x"}]
+    q = Quote("q", 0, 3, "quran", "u", "[الفاتحة: 4]", [], True, 1, "مالك يوم الدين", "مَالِكِ يَوْمِ الدِّينِ", True, [])
+    doc = build(heard, sections, pieces, layout, quotes=[q], maybe=[], doubts=[])
+    assert [b["type"] for b in doc["blocks"]] == ["heading", "para", "matn"]
+    assert "﴿مَالِكِ يَوْمِ الدِّينِ﴾" in html(doc) and "﴿مَالِكِ يَوْمِ الدِّينِ﴾" in text(doc)

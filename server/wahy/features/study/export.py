@@ -102,9 +102,17 @@ def quote_note(q: dict[str, Any]) -> str:
         else:
             parts.append("لم نجد له حكمًا في مصادرنا")
     if q["differs"]:
-        said = [f"سُمع «{d['heard'] or '—'}» وفي الكتاب «{d['book'] or '—'}»" for d in q["differs"][:6]]
+        said = [_difference(d) for d in q["differs"][:6]]
         parts.append("الفروق: " + "، ".join(said))
     return ". ".join(parts) + "."
+
+
+def _difference(d: dict[str, Any]) -> str:
+    if not d["book"]:
+        return f"سُمع «{d['heard']}» وليس في الكتاب"
+    if not d["heard"]:
+        return f"في الكتاب «{d['book']}» ولم يُسمع"
+    return f"سُمع «{d['heard']}» وفي الكتاب «{d['book']}»"
 
 
 # ---- HTML -----------------------------------------------------------------------------------------------------------
@@ -160,7 +168,8 @@ def html(doc: dict[str, Any], *, printing: bool = False, word: bool = False) -> 
             continue
         time = f'<time>{clock(doc["words"][b["i"]][1])}</time>'
         if b["type"] == "matn":
-            body.append(_matn(b, t, time))
+            inner = " ".join(x for x in (run(i, j, s if s and s["kind"] != "matn" else None) for i, j, s in runs(b)) if x)
+            body.append(_matn(b, t, time, inner))
             continue
         halves = [s["i"] for s in b["spans"] if s["kind"] == "half"]
         inner = " ".join(x for x in (run(*r) for r in runs(b)) if x)
@@ -198,7 +207,8 @@ def _note(notes: list[str], q: dict[str, Any]) -> int:
     return notes.index(note) + 1
 
 
-def _matn(b: dict[str, Any], t: _Text, time: str) -> str:
+def _matn(b: dict[str, Any], t: _Text, time: str, marked: str) -> str:
+    """`marked`: the block's words with its quotes and marks, as HTML."""
     intro = t.of(b["i"], b["i"] + b.get("intro", 0)) + " " if b.get("intro") else ""
     printed = b.get("printed")
     if printed:
@@ -212,7 +222,7 @@ def _matn(b: dict[str, Any], t: _Text, time: str) -> str:
         inner = (f'<div class="verse"><span>{h.escape(t.of(start, halves[0]))}</span>'
                  f'<span>{h.escape(t.of(halves[0], b["j"]))}</span></div>')
     else:
-        inner = h.escape(t.of(start, b["j"]))
+        intro, inner = "", marked
     note = f"<small>{MATN_NOTE}</small>" if b.get("last") else ""
     return f'<div class="matnblock">{time}{h.escape(intro)}{inner}{note}</div>'
 
@@ -233,8 +243,8 @@ time{margin-inline-end:.7em}.matn,.matnblock{color:var(--matn)}
 .verse{display:flex;gap:2em;justify-content:center}.verse span{flex:1;text-align:center}
 .ayah{color:var(--ayah)}.hadith{color:var(--hadith)}.ref{white-space:nowrap;font-size:.75em;color:var(--soft)}sup{font-size:.6em;color:var(--soft)}
 .lead,.who{font-weight:bold}.doubt{border-bottom:1.5px dotted #b8860b}
-nav ol,.notes ol{padding-inline-start:1.4em}nav li{margin:.1em 0}nav a{color:inherit;text-decoration:none}
-nav .l2{margin-inline-start:1.2em;list-style:none}nav .l3{margin-inline-start:2.4em;list-style:none}.notes{font-size:.8em}
+nav ol{list-style:none}nav .l1{font-weight:600}nav ol,.notes ol{padding-inline-start:1.4em}nav li{margin:.1em 0}nav a{color:inherit;text-decoration:none}
+nav .l2{margin-inline-start:1.2em}nav .l3{margin-inline-start:2.4em}.notes{font-size:.8em}
 """
 PRINT_CSS = """
 @page{size:A4;margin:18mm 17mm 18mm;@bottom-center{content:counter(page);font-size:9pt}}
