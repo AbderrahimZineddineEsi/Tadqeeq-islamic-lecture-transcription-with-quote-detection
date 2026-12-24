@@ -3,7 +3,7 @@
 
 const HONORIFICS = [
   "صلي الله عليه وعلي اله وسلم", "صلي الله عليه واله وسلم", "صلي الله عليه وسلم", "عليه الصلاه والسلام",
-  "صلوات الله وسلامه عليه", "عليه السلام", "عليهم السلام", "رضي الله تعالي عنه", "رضي الله تعالي عنهما",
+  "صلي الله وسلم عليه", "صلوات الله وسلامه عليه", "عليه السلام", "عليهم السلام", "رضي الله تعالي عنه", "رضي الله تعالي عنهما",
   "رضي الله تعالي عنها", "رضي الله عنهما", "رضي الله عنهم", "رضي الله عنها", "رضي الله عنه", "رحمه الله تعالي",
   "رحمه الله", "عز وجل", "جل وعلا", "سبحانه وتعالي", "تبارك وتعالي",
 ].map((s) => s.split(" "));
@@ -25,6 +25,8 @@ export function withoutHonorifics(words: readonly string[]): number[] {
 
 const SAYS = /^[وفبكل]?(قال|قالت|يقول|تقول|قول|قوله|سمعت|حديث)$/, SPEAKER = new Set(["الله", "ربنا", "ربكم", "النبي", "الرسول", "نبينا", "رسول", "سبحانه", "تعالي", "المصطفي"]);
 const FROM = /^و?(عن|حديث)$/, TOLD = /^(انه|انها|قال|قالت|ان)$/;
+const COLLECTED = /^و?(رواه|اخرجه|خرجه)$/;
+const COLLECTOR = /^و?(ابو|ابي|ابن|داود|داوود|الترمذي|الترملي|الترمدي|البخاري|مسلم|النساءي|النسايي|ماجه|الحاكم|احمد|الامام|البيهقي|الدارمي|الطبراني|حبان|خزيمه|الشيخان|متفق|غيرهما|غيرهم|غيره|قال|حديث|حسن|صحيح|ضعيف|علي|شرط)$/;
 
 /** Marks the words that only introduce a quote: «قال الله», «وعن ابن عباس قال قال رسول الله». Books have them too, so
  *  without this a verse or a hadith seems to begin in the sheikh's introduction. `words` come without honorifics. */
@@ -33,7 +35,16 @@ export function introductions(words: readonly string[]): Uint8Array {
   for (let i = 0; i < words.length; i++) {
     if (FROM.test(words[i])) {
       // the narrator: at most four words, up to "he said"
-      for (let k = i + 2; k <= i + 5 && k < words.length; k++) if (TOLD.test(words[k])) { out.fill(1, i, k + 1); break; }
+      let told = false;
+      for (let k = i + 2; k <= i + 5 && k < words.length; k++) if (TOLD.test(words[k])) { out.fill(1, i, k + 1); told = true; break; }
+      // «وعن سهل بن سعد», «حديث ابي هريره» without "he said"
+      if (!told && /^(ابي|ابن|ام)$/.test(words[i + 1] ?? "")) out.fill(1, i, Math.min(words.length, i + 3));
+      else if (!told && words[i + 2] === "بن") out.fill(1, i, Math.min(words.length, i + 4));
+    }
+    if (COLLECTED.test(words[i])) {      // «رواه ابو داود والترمذي وقال حديث حسن صحيح»
+      let k = i + 1;
+      while (k < words.length && COLLECTOR.test(words[k])) k++;
+      if (k > i + 1) out.fill(1, i, k);
     }
     if (SAYS.test(words[i]) || (i > 0 && out[i - 1] && words[i] === "ان")) {
       let k = i + 1;

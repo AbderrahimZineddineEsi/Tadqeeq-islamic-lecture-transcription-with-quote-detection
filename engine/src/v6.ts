@@ -161,7 +161,8 @@ export class WahyEngineV6 extends Base {
       Number(x.pairs[x.pairs.length - 1][1] === unit.normWords.length - 1),
       ...(quran ? this.asVerse(words, s, e) : [0, 0, 0, 0, 0]),
       cue, ...near, Math.min(near[0], near[1]) <= 3 ? x.runCost : 0, verseAfter, sourceAfter,
-      Math.min(60, around.elsewhere), Math.min(60, around.chain),
+      !quran && x.matched <= 3 ? 0 : Math.min(60, around.elsewhere),   // see hold() in train.py
+      Math.min(60, around.chain),
       Number(Boolean(v?.pass)), v?.S ?? 0, v ? v.S / v.th.cand : 0, Number(t?.unit === unit), t?.coverage ?? 0, t?.exactRun ?? 0, t?.content ?? 0,
     ];
   }

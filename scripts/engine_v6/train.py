@@ -78,7 +78,7 @@ def read_pairs(pairs, full):
                 if not full and lab < 0:
                     continue
                 X.append(c["x"]); y.append(lab); group.append(d["id"]); where.append(c)
-    return np.array(X, float), np.array(y), np.array(group), where, names
+    return hold(np.array(X, float), names), np.array(y), np.array(group), where, names
 
 
 def quote_weights(where, group, y):
@@ -107,12 +107,19 @@ def fit_one(X, y, w, names, quran, bags=2):
     keep = ~easy | (np.random.RandomState(0).rand(len(y)) < 0.2)
     X, y, w = X[keep], y[keep], np.where(easy, 5 * w, w)[keep]
     scale = StandardScaler().fit(X)
-    direction = [DIRECTION.get(n, 0) for n in names] if quran else None
+    direction = [DIRECTION.get(n, 0) for n in names]
     trees = [HistGradientBoostingClassifier(max_depth=5, max_iter=120, learning_rate=0.08, min_samples_leaf=20, l2_regularization=3,
                                             max_features=0.5, monotonic_cst=direction, random_state=k).fit(X, y, sample_weight=w) for k in range(bags)]
     # verses: trees alone, held to DIRECTION; hadiths: the average with a straight line did a little better
     line = None if quran else LogisticRegression(C=0.3, max_iter=400).fit(scale.transform(X), y, sample_weight=w)
     return trees, scale, line
+
+
+def hold(X, names):
+    """A hadith piece of three words or less is not trusted because its hadith is quoted nearby: that was half chance."""
+    X = X.copy()
+    X[(X[:, names.index("matched")] <= 3) & (X[:, names.index("isQuran")] == 0), names.index("elsewhere")] = 0
+    return X
 
 
 def fit(X, y, w, quran, names):
