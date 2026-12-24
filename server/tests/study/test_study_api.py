@@ -137,7 +137,8 @@ def test_it_goes_on_from_where_it_stopped(studio):
     studio.gemini.down, studio.gemini.calls = set(), []
     assert finish(studio, studio.post(f"/api/study/{lecture}").json()).status == "done"
     assert set(studio.gemini.calls) == {"layout"}                  # nothing already done was asked again
-    assert studio.get("/api/study").json()[0]["ready"]
+    listed = studio.get("/api/study").json()[0]
+    assert listed["ready"] and listed["counts"]["hadith"] == 1 and listed["counts"]["doubts"] == 2
 
 
 def test_without_whisper_the_page_still_comes(studio):

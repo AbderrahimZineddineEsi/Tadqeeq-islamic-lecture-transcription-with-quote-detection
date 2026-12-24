@@ -22,7 +22,7 @@ export function SelectionBar({ root, doc, shown, onPlay, onFix }: {
       const picked = [...root.current.querySelectorAll<HTMLElement>("[data-w]")].filter((el) => range.intersectsNode(el)).map((el) => Number(el.dataset.w));
       if (picked.length === 0) return;
       const last = Math.max(...picked);
-      const quote = Object.values(doc.quotes).find((q) => q.type === "quran" && q.i === last);
+      const quote = Object.values(doc.quotes).find((q) => q.as_book && q.i === last);
       const box = range.getBoundingClientRect();
       setDraft(null);
       setChosen({ i: Math.min(...picked), j: quote ? quote.j : (shown[last]?.fix?.j ?? last + 1), x: box.left + box.width / 2, y: box.top });

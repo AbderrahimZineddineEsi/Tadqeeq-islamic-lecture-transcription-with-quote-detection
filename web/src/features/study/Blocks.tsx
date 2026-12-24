@@ -75,7 +75,7 @@ function MatnBlock({ block, ctx, time, cards }: { block: Block; ctx: BlockContex
       ) : (
         <div>
           <p>{heard}</p>
-          <small>{t("study.matnUnchecked")}</small>
+          {block.last && <small>{t("study.matnUnchecked")}</small>}
         </div>
       )}
       {cards}
@@ -103,15 +103,15 @@ function RunView({ run, ctx, plain, halves }: { run: Run; ctx: BlockContext; pla
   if (!span || (plain && span.kind === "matn")) return <>{words(false)} </>;
   if (span.kind === "quote") {
     const q = ctx.doc.quotes[span.ref!]!;
-    if (q.type === "quran" && run.i !== q.i) return null; // it was written whole where it began
+    if (q.as_book && run.i !== q.i) return null; // it was written whole where it began
     const open = ctx.openQuote === q.id;
     return (
       <>
         <span className={`study-quote ${q.type}`} data-open={open}>
-          {q.type === "quran" ? <span className="ayah" data-w={q.i}>﴿{q.book}﴾</span> : <>«{words(true)}»</>}
+          {q.as_book ? <span className="ayah" data-w={q.i}>﴿{q.book}﴾</span> : <>«{words(true)}»</>}
+          {mark}
           <button className="study-ref" aria-expanded={open} onClick={() => ctx.onQuote(q.id)}>{badge(q, t)}</button>
-        </span>
-        {mark}{" "}
+        </span>{" "}
       </>
     );
   }

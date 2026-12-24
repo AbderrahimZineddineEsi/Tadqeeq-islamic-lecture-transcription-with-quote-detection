@@ -275,7 +275,7 @@ def test_weak():
 
 def test_a_quote_is_never_cut_by_a_paragraph():
     from wahy.features.study.quotes import Quote
-    q = Quote("q", 2, 7, "hadith", "u", "r", [], True, 1, "", "", [])
+    q = Quote("q", 2, 7, "hadith", "u", "r", [], True, 1, "", "", False, [])
     doc = _page("وفي الحديث من صام رمضان إيمانا واحتسابا غفر له", "وفي الحديث: من صام رمضان\nإيمانا واحتسابا\nغفر له", quotes=[q])
     assert [(b["i"], b["j"]) for b in doc["blocks"][1:]] == [(0, 7), (7, 9)]
 
@@ -299,3 +299,21 @@ def test_a_guess_never_brings_a_hadith_from_memory():
     assert _guess("لعلها الحاجم، لقوله صلى الله عليه وسلم أفطر الحاجم والمحجوم") == "لعلها الحاجم"
     assert _guess("هذا حديث أبي الدرداء") == ""
     assert _guess("لعلها السقط، وهو الجنين الذي ينزل قبل تمامه").endswith("تمامه")
+
+
+def test_a_quote_never_swallows_the_sheikhs_own_words():
+    from wahy.features.study.quotes import _trim
+    def kept(heard, book, quran=False):
+        lo, hi, blo, bhi, whole = _trim(list(enumerate(heard.split())), book.split(), quran)
+        return " ".join(heard.split()[lo:hi]), " ".join(book.split()[blo:bhi]), whole
+    # past the end of an ayah he began to explain it
+    assert kept("سواء العاكف فيه والبات ولكن لم يرد", "سواء العاكف فيه والباد ومن يرد", True)[0].startswith("سواء العاكف فيه والبات")
+    assert kept("حرم ما بين عير إلى ثور من", "حرم ما بين عير إلى ثور فمن")[2]
+    # an explanation in the middle: the longer side is the quote
+    said, book, _ = kept("شهادة أن لا إله إلا الله وحج بيت الله الحرام فالإسلام هو شعائر الدين الظاهرة قال فالإيمان",
+                         "شهادة أن لا إله إلا الله وحج البيت قال صدقت قال فالإيمان")
+    assert said.startswith("شهادة") and "شعائر" not in said and book.startswith("شهادة")
+    # one of the sheikh's words has no place in the ayah: it is not shown in the book's writing
+    assert kept("وأتموا الحج يعني والعمرة لله", "وأتموا الحج والعمرة لله", True) == \
+        ("وأتموا الحج يعني والعمرة لله", "وأتموا الحج والعمرة لله", False)
+    assert kept("يا أيها الذين آمنوا", "يأيها الذين ءامنوا", True)[2]

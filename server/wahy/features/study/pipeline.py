@@ -151,6 +151,7 @@ class Pipeline:
         if problems:
             raise RuntimeError("the page would lose or repeat words: " + "; ".join(problems[:3]))
         write_json(self.folder / "doc.json", doc)
+        write_json(self.folder / "counts.json", doc["counts"])          # the list of tafrighs reads only this
         return doc
 
     def find_quotes_again(self) -> dict[str, Any]:

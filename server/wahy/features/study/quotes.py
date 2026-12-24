@@ -20,9 +20,10 @@ from typing import Any
 
 from wahy.features.study.gradings import Gradings, in_sahihayn, is_weak
 from wahy.features.study.listen import Heard
-from wahy.features.study.text import bare, key, matcher, norm
+from wahy.features.study.text import bare, key, matcher, norm, similarity
 
 _LETTER = re.compile("[\u0621-\u064a]")
+OWN_WORDS = 5                              # more heard words than this without a match: the sheikh is talking
 _SAYS = {"قال", "فقال", "وقال", "يقول", "قوله"}
 
 
@@ -47,6 +48,7 @@ class Quote:
     score: float
     said: str                              # what was heard
     book: str                              # the same stretch in the book's wording
+    as_book: bool                          # an ayah shown in the book's writing: none of the sheikh's words is hidden
     differs: list[dict[str, Any]]          # [{heard, book, kind: changed | added | missing, i, j}]
     full: str = ""                         # the whole ayah or hadith
     matn: list[int] | None = None          # which words of `full` are the hadith itself, after its chain
@@ -116,6 +118,38 @@ def _differences(heard: list[tuple[int, str]], book: str, quran: bool) -> tuple[
     return out, same / max(1, len(a))
 
 
+def _trim(heard: list[tuple[int, str]], book: list[str], quran: bool) -> tuple[int, int, int, int, bool]:
+    """(from, to, from, to, whole): the stretch of the heard words, and of the book's, that really agree. A match may
+    run on into the sheikh's own words, at an end or across an explanation in the middle; those are never part of a
+    quote. `whole`: every heard word left has its word in the book."""
+    a = [_loose(key(w), quran) for _, w in heard]
+    b = [_loose(key(w), quran) for w in book]
+    pairs: list[tuple[int, int]] = []
+    for tag, i1, i2, j1, j2 in matcher(a, b).get_opcodes():
+        if tag == "equal":
+            pairs += zip(range(i1, i2), range(j1, j2), strict=True)
+        elif tag == "replace":
+            j = j1
+            for i in range(i1, i2):
+                hit = next((y for y in range(j, j2) if similarity(a[i], b[y]) > 0.75), None)
+                if hit is not None:
+                    pairs.append((i, hit))
+                    j = hit + 1
+    if not pairs:
+        return 0, 0, 0, 0, False
+    groups = [[pairs[0]]]
+    for p in pairs[1:]:
+        if p[0] - groups[-1][-1][0] > OWN_WORDS:
+            groups.append([])
+        groups[-1].append(p)
+    best = max(groups, key=len)
+    lo, hi, met = best[0][0], best[-1][0] + 1, {i for i, _ in best}
+    joined = {i - 1 for i, y in best if quran and i and a[i - 1] == "يا" and b[y].startswith("يا")}
+    if lo - 1 in joined:
+        lo -= 1
+    return lo, hi, best[0][1], best[-1][1] + 1, all(i in met or i in joined for i in range(lo, hi))
+
+
 def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: dict[str, Any], gradings: Gradings
           ) -> tuple[list[Quote], list[dict[str, Any]]]:
     """(quotes for the text, matches we do not vouch for). `spans`: heard words the layout model marked as a quote.
@@ -136,9 +170,14 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
         if not index:
             continue
         heard = [(said.owner[k], said.words[k]["word"]) for k in index]
+        written = [w for w in " ".join(texts).split() if key(w)]
+        lo, hi, blo, bhi, whole_match = _trim(heard, written, quran)
+        heard, book = heard[lo:hi], " ".join(written[blo:bhi])
+        if not heard:
+            continue
         first, last = heard[0][0], heard[-1][0] + 1
         covered = range(first, last)
-        differs, coverage = _differences(heard, " ".join(texts), quran)
+        differs, coverage = _differences(heard, book, quran)
         marked = sum(x in spans for x in covered)
         verified = f.get("confidenceBand") == "VERIFIED"
         accept = verified or marked / len(covered) >= 0.5 or marked >= 3 \
@@ -148,21 +187,21 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
         if not accept or coverage < 0.5 or any(x in taken for x in covered):
             if not any(x in taken for x in covered):
                 maybe.append({"i": first, "j": last, "type": kind, "ref": f.get("displayRef", ""), "said": text,
-                              "book": " ".join(texts)})
+                              "book": book})
             continue
         taken.update(covered)
         unit = units.get(f.get("unitId", "")) or {}
         whole = unit.get("full") or {}
         full = " ".join(whole.get("words") or unit.get("words") or (f.get("canonicalText") or "").split())
-        if not _holds(full, " ".join(texts)):            # numbers can shift between files: never show another hadith
-            full, whole = f.get("canonicalText") or " ".join(texts), {}
+        if not _holds(full, book):            # numbers can shift between files: never show another hadith
+            full, whole = f.get("canonicalText") or book, {}
         ids = [f.get("unitId", ""), *(f.get("candidateUnitIds") or [])]
-        grades = [] if quran else [g for u in dict.fromkeys(ids) for g in gradings.of(u, " ".join(texts))]
+        grades = [] if quran else [g for u in dict.fromkeys(ids) for g in gradings.of(u, book)]
         both = not quran and in_sahihayn([f.get("displayRef", ""), *refs])
         quotes.append(Quote(
             id=f"q{n}", i=first, j=last, type=kind, unit=f.get("unitId", ""), ref=f.get("displayRef", ""),
             places=[r for r in dict.fromkeys(refs) if r != f.get("displayRef")][:12], verified=verified,
-            score=round(float(f.get("confidence") or 0), 2), said=text, book=" ".join(texts), differs=differs,
+            score=round(float(f.get("confidence") or 0), 2), said=text, book=book, as_book=quran and whole_match, differs=differs,
             full=full, matn=[whole["matnStart"], whole["matnEnd"]] if whole.get("matnEnd") else None, sahihayn=both,
             gradings=grades[:6], weak=not both and is_weak(grades)))
     quotes.sort(key=lambda q: q.i)

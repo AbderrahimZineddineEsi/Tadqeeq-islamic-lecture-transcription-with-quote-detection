@@ -132,16 +132,17 @@ def html(doc: dict[str, Any], *, printing: bool = False, word: bool = False) -> 
             return words(i, j)
         if s["kind"] == "quote":
             q = doc["quotes"][s["ref"]]
-            if (i, j) != (q["i"], q["j"]) and q["type"] != "quran":
+            if (i, j) != (q["i"], q["j"]) and not q["as_book"]:
                 sign = f"<sup>{_note(notes, q)}</sup>" if j == q["j"] else ""
                 return f'<span class="hadith">{words(i, j, last_mark=False)}</span>{sign}{end}'
-            if q["type"] == "quran":
+            if q["as_book"]:
                 if i != q["i"]:                         # the ayah was written whole where it began
                     return ""
                 sign = f'<sup>{_note(notes, q)}</sup>' if q["differs"] else ""
                 return (f'<span class="ayah">﴿{h.escape(q["book"])}﴾</span> <span class="ref">[{h.escape(reference(q))}]</span>'
                         f"{sign}{end}")
-            return f'<span class="hadith">«{words(i, j, last_mark=False)}»</span><sup>{_note(notes, q)}</sup>{end}'
+            look = "ayah" if q["type"] == "quran" else "hadith"
+            return f'<span class="{look}">«{words(i, j, last_mark=False)}»</span><sup>{_note(notes, q)}</sup>{end}'
         if s["kind"] == "unmatched":
             return f'«{words(i, j, last_mark=False)}»<sup class="un">؟</sup>{end}'
         if s["kind"] == "matn":
@@ -212,7 +213,8 @@ def _matn(b: dict[str, Any], t: _Text, time: str) -> str:
                  f'<span>{h.escape(t.of(halves[0], b["j"]))}</span></div>')
     else:
         inner = h.escape(t.of(start, b["j"]))
-    return f'<div class="matnblock">{time}{h.escape(intro)}{inner}<small>{MATN_NOTE}</small></div>'
+    note = f"<small>{MATN_NOTE}</small>" if b.get("last") else ""
+    return f'<div class="matnblock">{time}{h.escape(intro)}{inner}{note}</div>'
 
 
 CSS = """
@@ -226,9 +228,10 @@ h2,h3,h4{line-height:1.5;margin:1.1em 0 .3em;break-after:avoid}h2{font-size:1.25
 p,li{margin:.35em 0;text-align:justify;orphans:2;widows:2}time,i{font-style:normal;font-size:.62em;color:var(--soft);font-family:sans-serif}
 time{margin-inline-end:.7em}.matn,.matnblock{color:var(--matn)}
 .matnblock{font-weight:bold;border-inline-start:3px solid var(--matn);padding:.2em .8em;margin:.7em 0;break-inside:avoid-page}
+.matnblock+.matnblock{margin-top:-.7em}
 .matnblock small{display:block;font-weight:normal;font-size:.62em;color:var(--soft)}
 .verse{display:flex;gap:2em;justify-content:center}.verse span{flex:1;text-align:center}
-.ayah{color:var(--ayah)}.hadith{color:var(--hadith)}.ref{font-size:.75em;color:var(--soft)}sup{font-size:.6em;color:var(--soft)}
+.ayah{color:var(--ayah)}.hadith{color:var(--hadith)}.ref{white-space:nowrap;font-size:.75em;color:var(--soft)}sup{font-size:.6em;color:var(--soft)}
 .lead,.who{font-weight:bold}.doubt{border-bottom:1.5px dotted #b8860b}
 nav ol,.notes ol{padding-inline-start:1.4em}nav li{margin:.1em 0}nav a{color:inherit;text-decoration:none}
 nav .l2{margin-inline-start:1.2em;list-style:none}nav .l3{margin-inline-start:2.4em;list-style:none}.notes{font-size:.8em}
@@ -303,7 +306,7 @@ def text(doc: dict[str, Any]) -> str:
         for i, j, s in runs(b):
             kind = s["kind"] if s else ""
             q = doc["quotes"][s["ref"]] if s and kind == "quote" else None
-            if q and q["type"] == "quran":
+            if q and q["as_book"]:
                 if i == q["i"]:
                     line.append(f"﴿{q['book']}﴾ [{reference(q)}]{t.mark(j)}")
             elif q or kind == "unmatched":

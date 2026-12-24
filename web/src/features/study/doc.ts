@@ -9,12 +9,12 @@ export type Difference = { heard: string; book: string; kind: "changed" | "added
 export type Printed = { lines: string[][]; differs: { book: string; heard: string }[]; coverage: number };
 export type Block = {
   id: string; type: BlockType; i: number; j: number; spans: Span[];
-  title?: string; level?: number; kind?: string; basis?: "spoken" | "machine" | "owner"; intro?: number; verse?: boolean; printed?: Printed;
+  title?: string; level?: number; kind?: string; basis?: "spoken" | "machine" | "owner"; intro?: number; last?: boolean; verse?: boolean; printed?: Printed;
 };
 export type Grading = { grade: string; raw: string; by: string; work: string; number: string; source: string };
 export type Quote = {
   id: string; i: number; j: number; type: "quran" | "hadith" | "dhikr"; unit: string; ref: string; places: string[]; verified: boolean;
-  said: string; book: string; differs: Difference[]; full: string; matn: [number, number] | null; sahihayn: boolean; gradings: Grading[]; weak: boolean;
+  said: string; book: string; as_book: boolean; differs: Difference[]; full: string; matn: [number, number] | null; sahihayn: boolean; gradings: Grading[]; weak: boolean;
 };
 export type DoubtKind = "skipped" | "ruling" | "reader" | "two" | "unclear";
 export type Doubt = { i: number; kind: DoubtKind; others: string[]; why: string; t: number; state: "open" | "done" };

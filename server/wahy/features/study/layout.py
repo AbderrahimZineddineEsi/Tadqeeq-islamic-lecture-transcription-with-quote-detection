@@ -124,7 +124,8 @@ def lay_out(piece: Piece, heard: list[Heard], models: ModelPool, kind: str = "sh
     """{"marks", "match", "changed", "model"} of one piece."""
     raw = [h.w for h in heard[piece.i:piece.j]]
     words = [bare(w) or w for w in raw]
-    note = "This piece is a passage of the book read aloud: put all of it in {{ }}, verse by verse if it is a poem.\n" \
+    note = "This piece is a passage of the book read aloud: put its words in {{ }}, verse by verse if it is a poem. "\
+        "Leave outside {{ }}, on a line of their own, words said to the reader (نعم، سم يا شيخ، أحسنت، بارك الله فيك).\n" \
         if kind == "matn" else ""
     best: dict[str, Any] | None = None
     for attempt in range(2):

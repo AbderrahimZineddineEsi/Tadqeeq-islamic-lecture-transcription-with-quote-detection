@@ -952,7 +952,7 @@ export const en: Record<MessageKey, string> = {
   "study.lessonTitle": "Lesson title (optional)",
   "study.sheikh": "Sheikh",
   "study.start": "Start",
-  "study.privacy": "The lesson's sound is sent to Gemini (free plan). Use it for published lessons, not for private recordings.",
+  "study.privacy": "The lesson's sound is sent to Gemini (free plan), and to Groq too when its key is saved. Use it for published lessons, not for private recordings.",
   "study.saved": "Your tafrighs",
   "study.empty": "No tafrigh yet. Paste a lesson link above.",
   "study.rowCounts": "{quran} ayat, {hadith} hadiths, {doubts} places to hear",

@@ -140,6 +140,9 @@ def build(heard: list[Heard], sections: list[Section], pieces: list[Piece], layo
             hit = book.find([bare(h.w) for h in heard[b.i:b.j]])
             if hit:
                 b.extra["printed"] = hit.as_dict()
+    for b, after in zip(blocks, [*blocks[1:], None], strict=True):       # the note about the matn stands once, after it
+        if b.type == "matn":
+            b.extra["last"] = after is None or after.type != "matn" or after.section != b.section
     if book:
         _check_matn_phrases(blocks, heard, book)
     out, toc = _with_headings(blocks, sections, heard, review)
@@ -204,6 +207,9 @@ def _matn_lines(b: _Block, marks: list[dict[str, Any]], sections: list[Section])
     """The book's own words on their own line: a read passage, or a phrase of eight words or more that opens a
     paragraph («قال رحمه الله: …»)."""
     if sections[b.section].kind == "matn":
+        marked = any(s["kind"] == "matn" and s["i"] < b.j and s["j"] > b.i for s in marks)
+        if not marked and b.j - b.i <= 6:                    # «نعم، سم يا شيخ»: said to the reader, not from the book
+            return [_Block("para", b.i, b.j, b.section)]
         return [_Block("matn", b.i, b.j, b.section)]
     if b.type != "para":
         return [b]
