@@ -29,7 +29,9 @@ in order, covering every line from 0 to the end (a section ends where the next o
 - "matn": ONLY lines where a passage of the book itself is read aloud continuously, before it is explained. Its title: the \
 topic of the passage. If no book is read, never use it.
 - "sharh": the sheikh's own talk. Start a new section when the topic really changes (about every 2 to 5 minutes), never in \
-the middle of a point. Level 1 = a chapter or a main part, 2 = a topic in it, 3 = a sub-topic. Do not skip a level.
+the middle of a point. Level 1 = a chapter or a main part, 2 = a topic in it, 3 = a sub-topic. Do not skip a level. \
+An hour has about 12 to 25 sections. When a poem or a book is explained, start a level 2 section at each verse or passage \
+(or small group of them) as the sheikh reaches it.
 - "title": a neutral topic of at most 7 words, using words that occur in the section. Never a ruling: write "حكم صيام \
 المسافر", not "جواز صيام المسافر". Never the same title twice.
 - "basis": "spoken" only if the speaker announces the title in these words.
@@ -51,15 +53,22 @@ class Section:
 
 
 def sentence_lines(heard: list[Heard], least: int = 8, most: int = 26) -> list[tuple[int, int]]:
-    """The text cut into lines [i, j) of `least` to `most` words that end at a sentence end when there is one."""
+    """The text cut into lines [i, j) of `least` to about `most` words. A line ends at a sentence end; a long sentence
+    is given eight more words to end, else it is cut at its last comma. A section can only start where a line does."""
+    def ends(k: int) -> bool:
+        return heard[k].w[-1:] in ".؟!" and not heard[k].w.endswith("...")
+
     lines: list[tuple[int, int]] = []
     start = 0
-    for i, h in enumerate(heard):
+    for i in range(len(heard)):
         n = i + 1 - start
-        ends = h.w[-1:] in ".؟!" and not h.w.endswith("...")
-        if (n >= least and ends) or n >= most:
+        if n >= least and ends(i):
             lines.append((start, i + 1))
             start = i + 1
+        elif n >= most and not any(ends(k) for k in range(i + 1, min(len(heard), start + most + 8))):
+            cut = next((k + 1 for k in range(i, start + least, -1) if heard[k].w[-1:] in "،؛:"), i + 1)
+            lines.append((start, cut))
+            start = cut
     if start < len(heard):
         lines.append((start, len(heard)))
     return lines

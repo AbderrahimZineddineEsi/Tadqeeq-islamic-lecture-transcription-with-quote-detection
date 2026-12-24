@@ -367,3 +367,20 @@ def test_a_cut_off_outline_is_asked_again_and_never_becomes_an_empty_one():
     assert models.avoided == [set(), {"m1"}, {"m1", "m2"}]
     with pytest.raises(AiError, match="continue"):
         make_outline(heard, Models(*[(good[:40], False)] * 3))
+
+
+def test_a_loose_spelling_alone_does_not_pull_a_word_into_an_ayah():
+    from wahy.features.study.quotes import _stretches
+    heard, book = "علما فلا يعزب عنه مثقال ذرة".split(), "عالم الغيب لا يعزب عنه مثقال ذرة".split()
+    [(lo, hi, blo, bhi, _)] = _stretches(list(enumerate(heard)), book, True)
+    assert " ".join(heard[lo:hi]) == "فلا يعزب عنه مثقال ذرة" and " ".join(book[blo:bhi]) == "لا يعزب عنه مثقال ذرة"
+
+
+def test_a_line_waits_for_its_sentence_to_end_or_is_cut_at_a_comma():
+    from wahy.features.study.listen import Heard
+    def cut(words):
+        return sentence_lines([Heard(w, k, k + 1) for k, w in enumerate(words)])
+    assert cut(["كلمة"] * 29 + ["ورحمه."] + ["ثم"] * 9) == [(0, 30), (30, 39)]
+    assert cut(["كلمة"] * 19 + ["كذا،"] + ["كلمة"] * 40)[0] == (0, 20)
+    long = cut(["كلمة"] * 200)
+    assert long[0] == (0, 26) and long[-1][1] == 200 and all(a[1] == b[0] for a, b in zip(long, long[1:], strict=False))

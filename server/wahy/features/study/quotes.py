@@ -133,7 +133,8 @@ def _stretches(heard: list[tuple[int, str]], book: list[str], quran: bool) -> li
     exact, alike = [], []
     for tag, i1, i2, j1, j2 in matcher(a, b).get_opcodes():
         if tag == "equal":
-            exact += zip(range(i1, i2), range(j1, j2), strict=True)
+            for i, y in zip(range(i1, i2), range(j1, j2), strict=True):       # علما and عالم are equal only loosely
+                (exact if key(heard[i][1]) == key(book[y]) else alike).append((i, y))
         elif tag == "replace":
             j = j1
             for i in range(i1, i2):
@@ -142,7 +143,7 @@ def _stretches(heard: list[tuple[int, str]], book: list[str], quran: bool) -> li
                 if hit is not None:
                     alike.append((i, hit))
                     j = hit + 1
-    # a word that only looks alike (القرب beside أقرب) counts when the word next to it matches too
+    # a word that only looks alike (القرب beside أقرب, علما beside عالم) counts when the word next to it matches too
     near = {*exact, *alike}
     pairs = sorted([*exact, *((i, y) for i, y in alike if (i - 1, y - 1) in near or (i + 1, y + 1) in near)])
     if not pairs:
