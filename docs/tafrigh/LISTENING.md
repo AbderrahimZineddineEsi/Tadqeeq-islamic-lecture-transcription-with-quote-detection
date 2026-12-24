@@ -15,7 +15,10 @@ the machine does write, so most "added" words really were said. "Wrong + missing
 
 Limits of these numbers:
 
-- They measure one listener alone, **before** the vote and the repair. The finished text has not been scored yet.
+- The table measures one listener alone. The **finished** text, after the vote and the repair, scored almost the same:
+  4.3% wrong + missing on the lecture (122 + 79 of 4,644), 9.2% on the phone questions (200 + 63 of 2,869) and 4.6% on
+  the fiqh pages (21 + 6 of 582). The repair guards against a lost sentence; it does not lower the count much.
+- The human text is not always what was said: in the lecture it completes a hadith that none of our listeners heard.
 - The Ibn Baz human text is edited (it turns "بتعجيل" into "أن يتعجل"), so part of its "wrong" is the editor's work.
 - The fiqh sample is short. The poem lesson has no human text, only the poem itself.
 - They count words, not harm. One wrong "لا" counts the same as one wrong "و"; that is why words that change a
