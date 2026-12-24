@@ -8,7 +8,7 @@ import { MODEL_DIR } from "./v6-speech.ts";
 type Node = [number, number, number, number] | [number];
 interface Model {
   trees: { base: number; trees: Node[][] };
-  linear: { mean: number[]; scale: number[]; weights: number[]; bias: number };
+  linear: { mean: number[]; scale: number[]; weights: number[]; bias: number } | null;   // verses: trees alone
 }
 interface Stored {
   features: string[];
@@ -39,6 +39,7 @@ export class DecisionModel {
       while (node.length === 4) node = tree[x[node[0]] <= node[1] ? node[2] : node[3]];
       sum += node[0];
     }
+    if (!linear) return logistic(sum);
     let line = linear.bias;
     for (let i = 0; i < x.length; i++) line += linear.weights[i] * (x[i] - linear.mean[i]) / linear.scale[i];
     return (logistic(sum) + logistic(line)) / 2;

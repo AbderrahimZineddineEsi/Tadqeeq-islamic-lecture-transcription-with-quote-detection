@@ -23,6 +23,11 @@ export interface Candidate {
   p: number;
 }
 
+/** Five words of a verse in a row that are not everyday speech are the Quran, whatever stands around them. The model
+ *  alone doubts them when a hadith holds the verse too, and that must never hide a verse. */
+const isWordForWordQuran = (c: { kind: Kind; x: Proposal }): boolean =>
+  c.kind === "QURAN" && ((c.x.run >= 5 && c.x.runCost >= 25) || (c.x.run >= 4 && c.x.runCost >= 30));
+
 /** One quote: the best candidate, and those that explain the same words as well. */
 interface Group { top: Candidate; members: Candidate[] }
 
@@ -62,7 +67,12 @@ export class WahyEngineV6 extends Base {
     const words: string[] = tokens.map((t: Any) => t.norm);
     const all: Candidate[] = this.candidates(transcript, words);
     this.loadModel();
-    for (const c of all) c.p = this.model.probability(c.kind, c.features);
+    for (const c of all) {
+      c.p = this.model.probability(c.kind, c.features);
+      if (isWordForWordQuran(c)) c.p = Math.max(c.p, 0.95);
+      // no verse that v5 finds may be lost
+      if (c.kind === "QURAN" && c.v5?.ev.pass && c.v5.ev.t0.unit === c.unit) c.p = Math.max(c.p, this.model.bars.QURAN.accept);
+    }
     return this.select(all, tokens, words);
   }
 
@@ -189,13 +199,15 @@ export class WahyEngineV6 extends Base {
     this.settleVerses(chosen.filter((g) => g.top.kind === "QURAN"));
     for (const g of chosen) if (g.top.kind === "HADITH") g.members.sort((a, b) => bookRank(a) - bookRank(b) || b.x.raw - a.x.raw);
 
-    // The same words as a verse and as a hadith: a weak verse gives way to a hadith that explains more of them; a
+    // The same words as a verse and as a hadith: a weak verse gives way to a hadith that explains more of them,
+    // unless three words in a row are the verse's (then it is shown inside the hadith); a
     // "hadith" that is mostly sure verses gives way to them; a sure verse inside a hadith is shown inside it.
     const touching = (g: Group, kind: Kind) =>
       chosen.filter((o) => o.top.kind === kind && o.members.length && Math.min(o.top.e, g.top.e) >= Math.max(o.top.s, g.top.s));
     for (const q of chosen) {
       if (q.top.kind !== "QURAN" || q.top.p >= bars.QURAN.certain) continue;
-      if (touching(q, "HADITH").some((h) => accepted(h.top) && h.top.p > q.top.p && h.top.x.raw > 1.3 * q.top.x.raw && shared(h.top, q.top) > 0.5)) q.members = [];
+      if (touching(q, "HADITH").some((h) => accepted(h.top) && h.top.p > q.top.p && h.top.x.raw > 1.3 * q.top.x.raw && shared(h.top, q.top) > 0.5
+        && !(accepted(q.top) && q.top.x.run >= 3 && q.top.s >= h.top.s && q.top.e <= h.top.e))) q.members = [];
     }
     const out: Any[] = [], inside = new Map<Group, Group[]>();
     for (const g of chosen) {
@@ -203,7 +215,11 @@ export class WahyEngineV6 extends Base {
       const verses = touching(g, "QURAN");
       const sure = verses.filter((q) => accepted(q.top) && q.top.p >= 0.8 * g.top.p);
       const covered = sure.reduce((sum, q) => sum + Math.min(q.top.e, g.top.e) - Math.max(q.top.s, g.top.s) + 1, 0);
-      if (covered >= 0.6 * (g.top.e - g.top.s + 1)) { g.members = []; continue; }
+      if (covered >= 0.6 * (g.top.e - g.top.s + 1)) {
+        // the sermon opening is a hadith around three verses: it stays when it also explains words outside them
+        const own = g.top.x.pairs.filter(([t]) => !sure.some((q) => t >= q.top.s && t <= q.top.e)).length;
+        if (own < 6 || g.top.p < bars.HADITH.certain) { g.members = []; continue; }
+      }
       inside.set(g, verses.filter((q) => q.top.s >= g.top.s && q.top.e <= g.top.e && accepted(q.top) && accepted(g.top)));
     }
     const embedded = new Set([...inside.values()].flat());

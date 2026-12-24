@@ -94,20 +94,30 @@ def quote_weights(where, group, y):
     return w
 
 
-def fit_one(X, y, w, bags=2):
+# more of these is never evidence against a quote (1), or never evidence for one (-1)
+DIRECTION = dict(raw=1, runCost=1, exactCost=1, rawPerWord=1, matched=1, exact=1, run=1, content=1, fuzzyShare=-1, gaps=-1, mismatches=-1, density=1,
+                 coverage=1, rawPerToken=1, runShare=1, exactShare=1, whole=1, verseShare=1, pairShare=1, cue=1, hadithWord=1, honorific=1, said=1,
+                 quranWord=1, cueNear=1, verseAfter=1, sourceAfter=1, elsewhere=1, chain=1, v5Pass=1, v5Score=1, v5Ratio=1, v5SameUnit=1,
+                 v5Coverage=1, v5Run=1, v5Content=1)
+
+
+def fit_one(X, y, w, names, quran, bags=2):
     # most candidates are plainly wrong: a fifth of those, counted five times, teaches the same
     easy = (y == 0) & (X[:, 0] < np.quantile(X[y == 0][:, 0], 0.7))
     keep = ~easy | (np.random.RandomState(0).rand(len(y)) < 0.2)
     X, y, w = X[keep], y[keep], np.where(easy, 5 * w, w)[keep]
     scale = StandardScaler().fit(X)
+    direction = [DIRECTION.get(n, 0) for n in names] if quran else None
     trees = [HistGradientBoostingClassifier(max_depth=5, max_iter=120, learning_rate=0.08, min_samples_leaf=20, l2_regularization=3,
-                                            max_features=0.5, random_state=k).fit(X, y, sample_weight=w) for k in range(bags)]
-    return trees, scale, LogisticRegression(C=0.3, max_iter=400).fit(scale.transform(X), y, sample_weight=w)
+                                            max_features=0.5, monotonic_cst=direction, random_state=k).fit(X, y, sample_weight=w) for k in range(bags)]
+    # verses: trees alone, held to DIRECTION; hadiths: the average with a straight line did a little better
+    line = None if quran else LogisticRegression(C=0.3, max_iter=400).fit(scale.transform(X), y, sample_weight=w)
+    return trees, scale, line
 
 
-def fit(X, y, w, quran):
+def fit(X, y, w, quran, names):
     """One model for verses and one for hadiths."""
-    return {k: fit_one(X[quran == k], y[quran == k], w[quran == k]) for k in (0, 1)}
+    return {k: fit_one(X[quran == k], y[quran == k], w[quran == k], names, k == 1) for k in (0, 1)}
 
 
 def predict(model, X, quran):
@@ -116,7 +126,9 @@ def predict(model, X, quran):
         x = X[quran == k]
         if len(x):
             raw = np.mean([t.decision_function(x) for t in trees], 0)
-            p[quran == k] = (1 / (1 + np.exp(-raw)) + line.predict_proba(scale.transform(x))[:, 1]) / 2
+            p[quran == k] = 1 / (1 + np.exp(-raw))
+            if line is not None:
+                p[quran == k] = (p[quran == k] + line.predict_proba(scale.transform(x))[:, 1]) / 2
     return p
 
 
@@ -127,7 +139,7 @@ def stored(model):
         for (one,) in t._predictors:
             out.append([[round(float(n["value"]) / len(trees), 6)] if n["is_leaf"] else [int(n["feature_idx"]), float(n["num_threshold"]), int(n["left"]), int(n["right"])] for n in one.nodes])
     return {"trees": {"base": float(np.mean([t._baseline_prediction.ravel()[0] for t in trees])), "trees": out},
-            "linear": {"mean": scale.mean_.tolist(), "scale": scale.scale_.tolist(), "weights": line.coef_[0].tolist(), "bias": float(line.intercept_[0])}}
+            "linear": None if line is None else {"mean": scale.mean_.tolist(), "scale": scale.scale_.tolist(), "weights": line.coef_[0].tolist(), "bias": float(line.intercept_[0])}}
 
 
 def places(cands, bar):
@@ -168,7 +180,7 @@ def main():
     print("fully labelled:", collections.Counter(y.tolist()), " judged:", collections.Counter(vy.tolist()))
 
     def model_of(rows):
-        return fit(np.vstack([X[rows], V]), np.r_[y[rows], vy], np.r_[w[rows], vw], np.r_[quran[rows], vquran])
+        return fit(np.vstack([X[rows], V]), np.r_[y[rows], vy], np.r_[w[rows], vw], np.r_[quran[rows], vquran], names)
 
     p = np.zeros(len(y))
     for tr, te in GroupKFold(a.folds, shuffle=True, random_state=1).split(X, y, group):

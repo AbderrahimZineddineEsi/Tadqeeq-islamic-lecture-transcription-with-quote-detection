@@ -18,6 +18,7 @@ const AYAT = [
 const HADITHS = [
   { id: "Muslim:1", book: "Muslim", ref: "صحيح مسلم (1)", t: "", matn: "مَنْ غَشَّنَا فَلَيْسَ مِنَّا" },
   { id: "Tirmidhi:2", book: "Tirmidhi", ref: "سنن الترمذي (2)", t: "", matn: "كُلُّ بَنِي آدَمَ خَطَّاءٌ وَخَيْرُ الْخَطَّائِينَ التَّوَّابُونَ" },
+  { id: "AbiDawud:4", book: "AbiDawud", ref: "سنن أبي داود (4)", t: "", matn: "إِنَّ الْحَمْدَ لِلَّهِ نَسْتَعِينُهُ وَنَسْتَغْفِرُهُ وَنَعُوذُ بِاللَّهِ مِنْ شُرُورِ أَنْفُسِنَا وَلَا تَقْتُلُوا النَّفْسَ الَّتِي حَرَّمَ اللَّهُ إِلَّا بِالْحَقِّ ثُمَّ يَذْكُرُ حَاجَتَهُ" },
   { id: "Bukhari:3", book: "Bukhari", ref: "صحيح البخاري (3)", t: "", matn: Array.from({ length: 8 }, (_, k) => [
     "نَضَّرَ اللَّهُ امْرَأً سَمِعَ مَقَالَتِي", "فَوَعَاهَا وَحَفِظَهَا وَبَلَّغَهَا", "فَرُبَّ حَامِلِ فِقْهٍ غَيْرُ فَقِيهٍ", "وَرُبَّ مُبَلَّغٍ أَوْعَى مِنْ سَامِعٍ",
     "لِيُبَلِّغِ الشَّاهِدُ الْغَائِبَ", "عَلَيْكُمْ بِالصِّدْقِ فَإِنَّ الصِّدْقَ يَهْدِي", "إِلَى الْبِرِّ وَإِنَّ الْبِرَّ يَهْدِي", "إِلَى الْجَنَّةِ وَإِيَّاكُمْ وَالْكَذِبَ",
@@ -79,8 +80,8 @@ describe("the finder", () => {
     expect(found).toEqual(expect.arrayContaining([[0, 7], [20, 26]]));
   });
   it("keeps one long quote whole across two windows", () => {
-    const quote = tokenizeText(HADITHS[2].matn).length;
-    const found = finder.propose(norms(`${filler(1585)} ${HADITHS[2].matn} ${filler(300)}`)).filter((x) => x.unit === 6);
+    const quote = tokenizeText(HADITHS[3].matn).length;
+    const found = finder.propose(norms(`${filler(1585)} ${HADITHS[3].matn} ${filler(300)}`)).filter((x) => x.unit === 7);
     const best = found.sort((a, b) => b.pairs.length - a.pairs.length)[0];
     expect([best.pairs[0][0], best.pairs.at(-1)![0]]).toEqual([1585, 1585 + quote - 1]);
   });
@@ -96,9 +97,9 @@ describe("engine v6", () => {
     expect(parseEngineChoice("v6:loose")).toEqual({ engine: "v6", profile: "loose" });
   });
   it("returns findings of v5's shape, sure ones first class and doubtful ones only when asked", () => {
-    const lecture = words(`${filler(20)} قال الله تعالى من خشي الرحمن بالغيب وجاء بقلب منيب ادخلوها بسلام ذلك يوم الخلود ${filler(20)} وقال صلى الله عليه وسلم من غشنا فليس منا رواه مسلم ${filler(20)}`);
+    const lecture = words(`${filler(20)} قال الله تعالى من خشي الرحمن بالغيب وجاء بقلب منيب ادخلوها بسلام ذلك يوم الخلود ${filler(20)} وقال صلى الله عليه وسلم من غشنا فليس منا رواه مسلم ${filler(20)} وقال صلى الله عليه وسلم كل بني ادم خطاء وخير الخطائين التوابون ${filler(20)}`);
     const found = detect(lecture, { corpus, engine: "v6" });
-    expect(found.map((f) => f.unitId)).toEqual(expect.arrayContaining(["50:33", "50:34", "Muslim:1"]));
+    expect(found.map((f) => f.unitId)).toEqual(expect.arrayContaining(["50:33", "50:34", "Tirmidhi:2"]));
     for (const f of found) {
       expect(f.needsCheck).toBe(false);
       expect(f.probability).toBeGreaterThan(0);
@@ -107,6 +108,12 @@ describe("engine v6", () => {
     }
     const loose = detect(lecture, { corpus, engine: "v6", profile: "loose" });
     expect(loose.length).toBeGreaterThanOrEqual(found.length);
+  });
+  it("never hides a verse behind a hadith that holds it", () => {
+    const said = "ان الحمد لله نستعينه ونستغفره ونعوذ بالله من شرور انفسنا ولا تقتلوا النفس التي حرم الله الا بالحق ثم يذكر حاجته";
+    const found = detect(words(`${filler(20)} ${said} ${filler(20)}`), { corpus, engine: "v6" });
+    const verses = found.flatMap((f) => [f, ...((f.embeddedQuran as any[]) ?? [])]).map((f) => f.unitId);
+    expect(verses).toEqual(expect.arrayContaining(["17:33"]));
   });
   it("finds nothing in plain speech", () => {
     expect(detect(words(filler(300)), { corpus, engine: "v6" })).toEqual([]);
