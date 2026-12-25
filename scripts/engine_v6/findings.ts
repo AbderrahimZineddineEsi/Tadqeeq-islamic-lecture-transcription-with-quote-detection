@@ -2,6 +2,7 @@
 //   node --max-old-space-size=3500 scripts/engine_v6/findings.ts --books data/v6/hadiths.json --lectures L.jsonl \
 //        --out F.jsonl [--engine v6:loose] [--oof oof.json] [--envelopes] [--part 0/2]
 // --oof: probabilities from train.py --save-oof, so each lecture is judged by a model that never saw it.
+// --check 0.03: also findings the engine doubts more than usual (to label them for training).
 // --envelopes: also what Laya reads for each finding (envelope 3, passages).
 import fs from "node:fs";
 import { parseArgs } from "node:util";
@@ -11,6 +12,7 @@ import { envelopes } from "../../engine/src/envelopes.ts";
 const { values: a } = parseArgs({ options: {
   corpus: { type: "string", default: "data/corpus.json" }, books: { type: "string" }, lectures: { type: "string" }, out: { type: "string" },
   engine: { type: "string", default: "v6:loose" }, oof: { type: "string" }, envelopes: { type: "boolean" }, part: { type: "string", default: "0/1" },
+  check: { type: "string" },
 } });
 const read = (f: string) => fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const corpus = JSON.parse(fs.readFileSync(a.corpus!, "utf8"));
@@ -23,6 +25,10 @@ if (oof) {
   // the model is asked once per candidate, in order: answer with the cross-validated probability
   const model = engine.model ?? (engine.loadModel(), engine.model);
   model.probability = () => current[at++].p;
+}
+if (a.check) {
+  const model = engine.model ?? (engine.loadModel(), engine.model);
+  for (const kind of ["QURAN", "HADITH"]) model.bars[kind] = { ...model.bars[kind], check: Number(a.check) };
 }
 const [k, n] = a.part!.split("/").map(Number);
 let words = 0, ms = 0;
