@@ -3,6 +3,7 @@ model.
 
     gemini.verify(items, call=call, options=GeminiOptions(rpm=5, batch_size=5))   # [Answer, ...]
     gemini.generate(system="...", prompt="...", call=call, options=...)          # GeminiResult(data=...)
+    gemini.write(prompt="...", audio=mp3_bytes, call=call, options=...)          # GeminiText(text=...)
     gemini.list_models()                                                         # names this key can call
 
 Verification sends the items in batches of 5 to 10 per request (one JSON array back, matched by `finding_id`).
@@ -14,7 +15,9 @@ header, never in the URL, so it can't leak into the request log.
 
 from __future__ import annotations
 
+import base64
 import json
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -44,6 +47,12 @@ PREFERRED = [
     "flash",
 ]
 MIN_BATCH, MAX_BATCH = 5, 10
+# `write`: the caller has other models to turn to, so give up on a busy one sooner than POLICY does
+WRITE_POLICY = RetryPolicy(attempts=3, delays=(5.0, 20.0), retry_after_extra_s=1.5, max_wait_s=65.0,
+                           timeout_s=240.0)
+# a clip is answered in seconds, so a silent connection is a dead one: ask again instead of waiting for it
+CLIP_POLICY = RetryPolicy(attempts=4, delays=(2.0, 5.0, 20.0), retry_after_extra_s=1.5, max_wait_s=65.0,
+                          timeout_s=60.0)
 
 
 @dataclass
@@ -68,6 +77,18 @@ class GeminiResult:
     cost_usd: float
     shadow_cost_usd: float
     latency_ms: int
+
+
+@dataclass
+class GeminiText:
+    """A plain-text reply. `complete` is False when the model stopped early (length, a blocked reply...)."""
+
+    text: str
+    complete: bool
+    finish: str
+    model: str
+    input_tokens: int
+    output_tokens: int
 
 
 def price(model: str, input_tokens: int, output_tokens: int) -> float:
@@ -106,6 +127,8 @@ class GeminiProvider:
         self.log, self._key, self.sleep = log, key, sleep
         self.http = HttpSender(log, provider=self.name, transport=transport, sleep=sleep)
         self.pacer = pacer or Pacer()
+        self._write_pacers: dict[str, Pacer] = {}  # `write`: Google counts the free tier per model
+        self._write_lock = threading.Lock()
 
     # ---- verification --------------------------------------------------------------------------------------
 
@@ -245,6 +268,82 @@ class GeminiProvider:
         if problem:
             raise AiError(problem, request_id=rid)
         return GeminiResult(parsed, text, rid, tokens_in, tokens_out, cost, shadow, reply.latency_ms)
+
+    def write(
+        self,
+        *,
+        prompt: str,
+        call: Call,
+        system: str | None = None,
+        audio: bytes | None = None,
+        options: GeminiOptions | None = None,
+        json_reply: bool = False,
+        max_output_tokens: int = 8192,
+    ) -> GeminiText:
+        """One request answered in text, with an MP3 (`audio`) in front of the prompt when given. The request
+        log keeps the audio's size, not its bytes. Raises AiError when the request fails; a reply that was cut
+        short is returned with `complete=False`."""
+        o = options or GeminiOptions()
+        key = self._key()
+        if not key:
+            raise AiError("no Gemini API key: set it in the settings", fatal=True)
+        model = (o.model or DEFAULT_MODEL).strip()
+        config: dict[str, Any] = {"temperature": o.temperature, "maxOutputTokens": max_output_tokens}
+        if json_reply:
+            config["responseMimeType"] = "application/json"
+
+        def body(audio_part: dict[str, Any] | None) -> dict[str, Any]:
+            parts = ([audio_part] if audio_part else []) + [{"text": prompt}]
+            out: dict[str, Any] = {"contents": [{"role": "user", "parts": parts}], "generationConfig": config}
+            if system:
+                out["systemInstruction"] = {"parts": [{"text": system}]}
+            return out
+
+        inline = (
+            {"inlineData": {"mimeType": "audio/mp3", "data": base64.b64encode(audio).decode()}}
+            if audio
+            else None
+        )
+        logged = {"model": model, **body({"audio_bytes": len(audio)} if audio else None)}
+        with self._write_lock:
+            pacer = self._write_pacers.setdefault(model, Pacer())
+        reply = self.http.post(
+            f"{BASE_URL}/models/{model}:generateContent",
+            json=body(inline),
+            headers={"x-goog-api-key": key},
+            call=call,
+            model=model,
+            policy=CLIP_POLICY if audio else WRITE_POLICY,
+            logged_request=logged,
+            before_attempt=(lambda: pacer.take(limit=o.rpm, call=call, sleep=self.sleep))
+            if o.free_tier
+            else None,
+        )
+        data = response_body(reply.response)
+        error = None
+        if reply.response.status_code != 200:
+            error = self._describe(reply.response.status_code, data, model)
+        usage = (data.get("usageMetadata") or {}) if isinstance(data, dict) else {}
+        tokens_in = int(usage.get("promptTokenCount") or 0)
+        tokens_out = int(usage.get("candidatesTokenCount") or 0) + int(usage.get("thoughtsTokenCount") or 0)
+        rid = self.log.save(
+            provider=self.name,
+            model=model,
+            call=call,
+            ok=error is None,
+            request=logged,
+            response=data,
+            error=str(error) if error else None,
+            input_tokens=tokens_in,
+            output_tokens=tokens_out,
+            cost_usd=0.0 if o.free_tier else price(model, tokens_in, tokens_out),
+            latency_ms=reply.latency_ms,
+        )
+        if error:
+            error.request_id = rid
+            raise error
+        finish = str(((data.get("candidates") or [{}])[0] or {}).get("finishReason") or "NONE")
+        return GeminiText(_reply_text(data), finish == "STOP", finish, model, tokens_in, tokens_out)
 
     def list_models(self) -> list[str]:
         """Names of the models this key can call with generateContent ("fetch models available to my key")."""

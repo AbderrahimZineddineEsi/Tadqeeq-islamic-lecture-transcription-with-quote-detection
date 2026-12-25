@@ -8,8 +8,8 @@ unfinished as interrupted, and create the shared machinery that routes reach thr
     gpu     core/gpu.py      the GPU owner
     engine  core/engine.py   the engine worker client (the worker itself starts on the first call)
     ai      core/ai/         the provider layer: every model call (Gemini, OpenRouter, Groq, Laya, fake)
-    lectures, transcription, corpora, detection, verification, editing, export, tafrigh, telemetry,
-    training, settings_service
+    lectures, transcription, corpora, detection, verification, editing, export, tafrigh, study,
+    telemetry, training, settings_service
             the feature services (features/*/service.py)
 
 Shutdown: running jobs stop at their next check (they show as interrupted), the GPU is freed and the engine
@@ -46,6 +46,8 @@ from wahy.features.lectures.router import router as lectures_router
 from wahy.features.lectures.service import LectureService
 from wahy.features.settings.router import router as settings_router
 from wahy.features.settings.service import SettingsService
+from wahy.features.study.router import router as study_router
+from wahy.features.study.service import StudyService
 from wahy.features.tafrigh.router import router as tafrigh_router
 from wahy.features.tafrigh.service import TafrighService
 from wahy.features.telemetry.router import router as telemetry_router
@@ -108,6 +110,8 @@ def create_app(settings: Settings | None = None, web_dir: Path | None = None) ->
                                          app.state.editing)
         app.state.tafrigh = TafrighService(db, s, jobs, app.state.ai, app.state.lectures, app.state.detection,
                                            style=app.state.export.style)
+        app.state.study = StudyService(s, jobs, app.state.ai, app.state.lectures, app.state.transcription,
+                                       app.state.detection)
         app.state.telemetry = TelemetryService(db)
         app.state.training = TrainingService(db, s, app.state.engine, app.state.verification,
                                              app.state.tafrigh)
@@ -134,6 +138,7 @@ def create_app(settings: Settings | None = None, web_dir: Path | None = None) ->
     app.include_router(editing_router)
     app.include_router(export_router)
     app.include_router(tafrigh_router)
+    app.include_router(study_router)
     if chosen.edition == "studio":   # the request log and training data are research tools (docs/editions.md)
         app.include_router(telemetry_router)
         app.include_router(training_router)

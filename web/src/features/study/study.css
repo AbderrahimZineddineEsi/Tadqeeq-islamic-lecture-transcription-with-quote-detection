@@ -1,0 +1,510 @@
+/* The study page: a book page beside its tools. The words use the reading face; colour keeps the app's three meanings
+   (kind of quote, verdict, spoken word) plus one more, the matn, which human tafrighs always colour. */
+:root {
+  --study-matn: #7a2f45;
+  --study-matn-soft: #f6e9ed;
+}
+:root[data-theme="dark"] {
+  --study-matn: #e59fb3;
+  --study-matn-soft: #2f1a21;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --study-matn: #e59fb3;
+    --study-matn-soft: #2f1a21;
+  }
+}
+
+.study {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-areas: "head side" "text side";
+  gap: 16px 28px;
+  padding-bottom: 80px;
+}
+.study-head {
+  grid-area: head;
+}
+.study-head h1 {
+  margin: 18px 0 4px;
+  text-align: center;
+  font-family: var(--font-quran);
+  font-size: 1.9rem;
+  line-height: 1.5;
+}
+.study-notice {
+  max-width: 46rem;
+  margin: 14px auto 0;
+  padding: 8px 14px;
+  border: 1px solid var(--wahy-line);
+  border-radius: var(--radius-m);
+  color: var(--wahy-ink-2);
+  font-size: var(--text-s);
+}
+.study-side {
+  grid-area: side;
+  position: sticky;
+  top: 72px;
+  display: flex;
+  max-height: calc(100vh - 160px);
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  align-self: start;
+  padding: 14px;
+  border: 1px solid var(--wahy-line);
+  border-radius: var(--radius-l);
+  background: var(--wahy-surface);
+}
+.study-side .seg {
+  flex-wrap: wrap;
+  flex: none;
+}
+
+/* ---- the text ---- */
+.study-text {
+  grid-area: text;
+  max-width: 50rem;
+  width: 100%;
+  margin-inline: auto;
+  font-family: var(--font-read);
+  font-size: calc(1.22rem * var(--study-size, 1));
+  line-height: 2.05;
+}
+.study-block {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  column-gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-m);
+  scroll-margin: 90px;
+}
+.study-block > :not(.study-time) {
+  grid-column: 2;
+}
+.study-block > .study-time {
+  grid-row: 1;
+}
+.study-block p {
+  margin: 0;
+}
+.study-block.now {
+  background: color-mix(in srgb, var(--wahy-now) 14%, transparent);
+}
+[data-w].now {
+  border-radius: 3px;
+  background: var(--wahy-now);
+  color: var(--wahy-now-ink);
+}
+.study-time {
+  align-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wahy-ink-3);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 2.6rem;
+  text-align: end;
+}
+.study-time:hover {
+  color: var(--wahy-accent);
+  text-decoration: underline;
+}
+.study-block.lead p {
+  font-weight: 600;
+}
+.study-block.item p {
+  position: relative;
+  padding-inline-start: 22px;
+}
+.study-block.item p::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 5px;
+  top: 1.05em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wahy-ink-3);
+}
+.study-label {
+  margin-inline-end: 6px;
+  color: var(--wahy-accent);
+  font-family: var(--font-ui);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+.study-block.question {
+  background: var(--wahy-surface-2);
+}
+.study-heading {
+  margin: 30px 0 8px;
+  scroll-margin: 76px;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  line-height: 1.6;
+}
+.study-heading.l1 {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--wahy-line);
+  font-size: 1.35rem;
+}
+.study-heading.l2 {
+  font-size: 1.15rem;
+}
+.study-heading.l3 {
+  color: var(--wahy-ink-2);
+  font-size: 1.02rem;
+}
+.study-heading.matn {
+  color: var(--study-matn);
+}
+.study-auto {
+  margin-inline: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--wahy-line);
+  border-radius: 99px;
+  color: var(--wahy-ink-3);
+  font-size: 0.68rem;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.study-edit {
+  border: 0;
+  background: none;
+  color: var(--wahy-accent);
+  font-size: 0.75rem;
+  opacity: 0;
+}
+.study-heading:hover .study-edit,
+.study-edit:focus-visible {
+  opacity: 1;
+}
+
+/* ---- matn, quotes, marks ---- */
+.study-matn {
+  color: var(--study-matn);
+}
+.study-block.matn + .study-block.matn {
+  margin-top: -10px;
+}
+.study-block.matn {
+  margin-block: 10px;
+  border-inline-start: 3px solid var(--study-matn);
+  background: var(--study-matn-soft);
+  color: var(--study-matn);
+  font-weight: 600;
+}
+.study-block.matn small,
+.study-block.matn summary {
+  color: var(--wahy-ink-3);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+.study-block.matn .heard {
+  color: var(--wahy-ink-2);
+  font-weight: 400;
+}
+.verse {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  text-align: center;
+}
+.study-block > .verse {
+  display: block;
+  text-align: center;
+}
+.study-half {
+  margin-inline: 14px;
+  color: var(--wahy-ink-3);
+}
+.study-quote.quran {
+  color: var(--wahy-quran);
+}
+.study-quote.quran .ayah {
+  font-family: var(--font-quran);
+  font-size: 1.08em;
+}
+.study-quote.hadith {
+  color: var(--wahy-hadith);
+}
+.study-quote.dhikr {
+  color: var(--wahy-dhikr);
+}
+.study-ref {
+  margin-inline: 5px;
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--wahy-surface-2);
+  color: inherit;
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+.study-ref:hover,
+[data-open="true"] .study-ref {
+  outline: 1px solid currentColor;
+}
+.study-unmatched sup {
+  margin-inline: 3px;
+  color: var(--wahy-unsure);
+  font-family: var(--font-ui);
+  font-size: 0.62rem;
+}
+.study-doubt {
+  padding: 0;
+  border: 0;
+  border-bottom: 2px dotted var(--wahy-unsure);
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.4;
+}
+.study-doubt.ruling,
+.study-doubt.reader {
+  border-bottom-color: var(--wahy-bad);
+}
+.study-fix {
+  border-bottom: 1px solid var(--wahy-ok);
+}
+.study-quiet {
+  opacity: 0.4;
+}
+.study-card {
+  margin: 6px 0 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--wahy-line);
+  border-inline-start: 3px solid var(--wahy-hadith);
+  border-radius: var(--radius-m);
+  background: var(--wahy-surface);
+  color: var(--wahy-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-m);
+  font-weight: 400;
+  line-height: 1.8;
+}
+.study-card.quran {
+  border-inline-start-color: var(--wahy-quran);
+}
+.study-card .full {
+  margin: 8px 0;
+  font-family: var(--font-read);
+  font-size: 1.12rem;
+  line-height: 2;
+}
+.study-card .full.quran {
+  font-family: var(--font-quran);
+}
+.study-card ul {
+  margin: 4px 0;
+  padding-inline-start: 18px;
+}
+
+/* ---- the side panels ---- */
+.study-toc,
+.study-doubts,
+.study-quotes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.study-toc li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.study-toc .study-time {
+  line-height: 2;
+}
+.study-toc .title,
+.study-side .place {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  text-align: start;
+  white-space: normal;
+}
+.study-toc .title:hover,
+.study-side .place:hover {
+  color: var(--wahy-accent);
+}
+.study-toc .l1 .title {
+  font-weight: 600;
+}
+.study-toc .l2 {
+  padding-inline-start: 14px;
+}
+.study-toc .l3 {
+  padding-inline-start: 28px;
+  color: var(--wahy-ink-2);
+}
+.study-toc .matn .title {
+  color: var(--study-matn);
+}
+.study-doubts li,
+.study-quotes li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--wahy-line);
+}
+.study-side .place {
+  display: flex;
+  gap: 10px;
+}
+.study-side .place > .mono {
+  flex: none;
+  color: var(--wahy-ink-3);
+  font-size: var(--text-xs);
+  line-height: 1.9;
+}
+.study-side mark {
+  border-radius: 3px;
+  background: var(--wahy-unsure-soft);
+  color: var(--wahy-unsure);
+}
+.study-quotes .quran b {
+  color: var(--wahy-quran);
+}
+.study-quotes .hadith b {
+  color: var(--wahy-hadith);
+}
+
+/* ---- the player and the selection bar ---- */
+.study-player {
+  position: fixed;
+  z-index: 15;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--wahy-line);
+  background: var(--wahy-surface);
+}
+.study-video {
+  position: fixed;
+  bottom: 66px;
+  inset-inline-end: 20px;
+  width: min(420px, 60vw);
+  border-radius: var(--radius-m);
+  background: var(--wahy-stage);
+  box-shadow: var(--wahy-shadow);
+}
+.study-pick {
+  position: fixed;
+  z-index: 20;
+  padding: 4px;
+  border: 1px solid var(--wahy-line);
+  border-radius: var(--radius-m);
+  background: var(--wahy-surface);
+  box-shadow: var(--wahy-shadow);
+  transform: translate(-50%, calc(-100% - 8px));
+}
+
+/* beside a video and a notebook the page is a narrow column: tools first, folded under the title */
+@media (max-width: 960px) {
+  .study {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "head" "side" "text";
+  }
+  .study-side {
+    position: static;
+    max-height: 46vh;
+  }
+  .study-block {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .study-block > :not(.study-time) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .study-block > .study-time {
+    justify-self: start;
+    line-height: 1.4;
+  }
+  .study-player {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+  .study-edit {
+    opacity: 1;
+  }
+}
+
+/* ---- following along with the video: video on top, text under it, nothing else (half a tablet screen is enough) ---- */
+.study-stage {
+  display: contents;
+}
+.study-back {
+  position: fixed;
+  z-index: 16;
+  bottom: 76px;
+  left: 50%;
+  box-shadow: var(--wahy-shadow);
+  transform: translateX(-50%);
+}
+body.study-watching .appbar {
+  display: none;
+}
+body.study-watching main {
+  padding: 0;
+}
+.study.watch {
+  display: block;
+  padding-bottom: 45vh;
+}
+.study.watch .study-stage {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: block;
+  background: var(--wahy-stage);
+}
+.study.watch .study-video {
+  position: static;
+  display: block;
+  width: 100%;
+  max-height: 38vh;
+  margin: 0 auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+.study.watch .study-head,
+.study.watch .study-text {
+  padding-inline: 14px;
+}
+.study.watch .study-head {
+  padding-top: 10px;
+}
+.study.watch .study-side {
+  display: none;
+}
+.study.watch.tools .study-side {
+  position: fixed;
+  z-index: 14;
+  inset-inline: 10px;
+  top: auto;
+  bottom: 70px;
+  display: flex;
+  max-height: 55vh;
+  box-shadow: var(--wahy-shadow);
+}
+.study.watch .study-player {
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.study.watch .study-player input[type="range"] {
+  min-width: 60px;
+}
