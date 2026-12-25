@@ -155,7 +155,7 @@ function textOf(from: number, raw: any): string {
   if (from === FROM_AYAT || from === FROM_ADHKAR) return raw.t;
   // a corpus that ships its own isnad/matn split (Open Hadith Data) is used as-is; otherwise guess the cut
   if (raw.matn) return expandHonorificLigatures(raw.matn);
-  return from === FROM_OUTSIDE ? extractMatn(raw.t || "") : raw.book === "Builtin" ? raw.t : extractMatn(raw.t);
+  return from === FROM_OUTSIDE ? extractMatn(raw.t || "") : raw.book === "Builtin" ? raw.t : extractMatn(raw.body || raw.t);   // body: t without the compiler's notes
 }
 
 const TAKHRIJ_TAILS = [
