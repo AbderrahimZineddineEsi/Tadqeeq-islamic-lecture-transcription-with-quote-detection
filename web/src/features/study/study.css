@@ -500,10 +500,11 @@ body.study-watching main {
 }
 .study.watch .study-player {
   flex-wrap: nowrap;
+  gap: 8px;
   overflow-x: auto;
   padding: 6px 10px;
   white-space: nowrap;
 }
 .study.watch .study-player input[type="range"] {
-  min-width: 110px;
+  min-width: 60px;
 }

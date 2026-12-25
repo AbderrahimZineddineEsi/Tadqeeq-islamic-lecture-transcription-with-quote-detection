@@ -56,6 +56,10 @@ class _Block:
         return {"id": f"b{n}", "type": self.type, "i": self.i, "j": self.j, "spans": self.spans, **self.extra}
 
 
+def marked_spans(pieces: list[Piece], layouts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [s for piece, layout in zip(pieces, layouts, strict=True) for s in _read_marks(piece, layout)[1]]
+
+
 def marked_words(pieces: list[Piece], layouts: list[dict[str, Any]]) -> set[int]:
     """The heard words the layout model put inside any quote or matn mark."""
     out: set[int] = set()

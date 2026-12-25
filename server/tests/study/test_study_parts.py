@@ -522,3 +522,30 @@ def test_the_plain_text_marks_what_must_be_heard_and_what_was_not_found():
         "doubts": [{"i": 1, "kind": "reader", "state": "open"}, {"i": 5, "kind": "two", "state": "open"},
                    {"i": 0, "kind": "two", "state": "done"}]}
     assert text(doc).strip().endswith("وقد يصوم(؟) مكة «من قال كذا(؟)» [لم نجده في كتبنا].")
+
+
+def test_exact_words_of_the_quran_are_an_ayah_never_a_hadith_or_a_books_words(tmp_path):
+    import json
+
+    from wahy.features.study.mushaf import Mushaf
+    ayat = [(1, "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ"), (4, "مَالِكِ يَوْمِ الدِّينِ"), (6, "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ"),
+            (7, "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ")]
+    rows = [{"s": 1, "a": a, "t": t, "surahName": "الفاتحة"} for a, t in ayat]
+    rows += [{"s": 39, "a": 75, "t": "وَقِيلَ الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ", "surahName": "الزمر"}]
+    path = tmp_path / "corpus.json"
+    path.write_text(json.dumps({"version": "2", "ayat": rows, "hadiths": []}, ensure_ascii=False), "utf-8")
+    m = Mushaf(path)
+    assert m.find("اهدنا الصراط المستقيم صراط الذين".split()).ref == "الفاتحة: 6-7"
+    assert m.find("اهدنا الصراط القويم".split()) is None                       # one other word: not the Quran
+    assert m.find("الحمد لله رب العالمين".split()) is None                     # said everywhere, in two places
+    assert m.find("الحمد لله رب العالمين".split(), called_ayah=True).places == ["الزمر: 75"]
+    assert Mushaf(None).find("مالك يوم الدين".split()) is None
+
+    heard = [Heard(w, k, k + 1) for k, w in enumerate("قال اهدنا الصراط المستقيم صراط الذين أنعمت عليهم ثم مالك يوم الدين".split())]
+    text = "اهدنا الصراط المستقيم صراط الذين أنعمت عليهم"
+    f = [{"wordStartIdx": 1, "wordEndIdx": 7, "sourceType": "HADITH", "unitId": "Muslim:878", "displayRef": "صحيح مسلم (878)",
+          "canonicalText": text, "confidenceBand": "VERIFIED", "confidence": 0.9}]
+    marks = [{"kind": "matn", "i": 9, "j": 12}, {"kind": "bold", "i": 0, "j": 1}]
+    quotes, _ = judge(f, engine_words(heard), set(), {}, NoGradings(), m, marks)
+    assert [(q.type, q.ref, q.i, q.j, q.as_book) for q in quotes] == [
+        ("quran", "الفاتحة: 6-7", 1, 8, True), ("quran", "الفاتحة: 4", 9, 12, True)]

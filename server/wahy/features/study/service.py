@@ -30,6 +30,7 @@ from wahy.features.lectures.service import LectureNotFound, LectureService
 from wahy.features.study.document import Review
 from wahy.features.study.gradings import Gradings
 from wahy.features.study.models import ModelPool
+from wahy.features.study.mushaf import Mushaf
 from wahy.features.study.pipeline import STAGES, STEPS, Pipeline, Words, read_json, write_json
 from wahy.features.study.schemas import StudyOptions, StudyPage, StudyStarted, StudySummary
 from wahy.features.study.text import bare
@@ -57,6 +58,7 @@ class StudyService:
         self.lectures, self.transcription, self.detection = lectures, transcription, detection
         self.dir = settings.data_dir / "study"
         self.gradings = Gradings(settings.data_dir / "corpora" / "downloads" / "open_hadith_data_v1.1.0.zip")
+        self.mushaf = Mushaf(settings.corpus_path)
         self._write = threading.Lock()
         jobs.register(KIND, self.run_job, resumable=True)
 
@@ -150,7 +152,7 @@ class StudyService:
                   progress: Callable[..., None] = lambda **_: None) -> Pipeline:
         engine = self.detection.engine
         return Pipeline(
-            folder, models=ModelPool(self.ai.gemini, call=call), gradings=self.gradings, progress=progress, check=check,
+            folder, models=ModelPool(self.ai.gemini, call=call), gradings=self.gradings, mushaf=self.mushaf, progress=progress, check=check,
             whisper=lambda source: self._listen(source, folder, check, call),
             detect=lambda words: engine.detect(words, self.detection.engine_options()),
             units=lambda ids: engine.units(ids, self.detection.engine_options()))

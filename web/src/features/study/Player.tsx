@@ -75,7 +75,7 @@ export function Player({ id, hasVideo, duration, handle, onTime, follow, onFollo
       {video ? stage && createPortal(<video key="video" {...shared} src={videoUrl(id)} className="study-video" playsInline onClick={() => handle.current?.toggle()} />, stage) : <audio key="audio" {...shared} src={audioUrl(id)} />}
       <button className="btn primary !w-[92px]" onClick={() => handle.current?.toggle()}>{t(playing ? "study.pause" : "study.play")}</button>
       <button className="iconbtn mono" aria-label={t("study.back10")} title={t("study.back10")} onClick={() => go(now - 10, playing)}>10−</button>
-      <span className="mono text-s" dir="ltr">{clock(now)} / {clock(duration)}</span>
+      <span className="mono text-s" dir="ltr">{clock(now)}{!watch && ` / ${clock(duration)}`}</span>
       <input className="min-w-[80px] flex-1 accent-(--wahy-accent)" type="range" dir="ltr" min={0} max={Math.max(1, Math.floor(duration))} step={1} value={Math.min(now, duration)} aria-label={t("study.position")} onChange={(e) => go(Number(e.target.value), playing)} />
       <select className="input !w-[76px]" aria-label={t("study.speed")} value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
         {SPEEDS.map((s) => (

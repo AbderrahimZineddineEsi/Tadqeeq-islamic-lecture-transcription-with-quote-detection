@@ -20,7 +20,8 @@ from typing import Any
 
 from wahy.features.study.gradings import Gradings, in_sahihayn, is_weak
 from wahy.features.study.listen import Heard
-from wahy.features.study.text import bare, key, matcher, norm, similarity
+from wahy.features.study.mushaf import Mushaf, Passage
+from wahy.features.study.text import bare, key, loose, matcher, norm, similarity
 
 _LETTER = re.compile("[\u0621-\u064a]")
 # more heard words than this without a match in the middle: the sheikh is explaining, and the quote stops there. An ayah
@@ -85,7 +86,7 @@ def engine_words(heard: list[Heard], fixes: list[dict[str, Any]] | None = None) 
 def _loose(word: str, quran: bool) -> str:
     """The mushaf writes hamza, alif, waw and ya its own way (الصلوة, ءامنوا): that is not a difference. In a hadith
     every letter counts."""
-    return re.sub("[ءويا]", "", word) if quran and len(word) > 3 else word
+    return loose(word) if quran else word
 
 
 def _vocative(words: list[tuple[int, str]]) -> list[tuple[int, int, str]]:
@@ -168,10 +169,12 @@ def _stretches(heard: list[tuple[int, str]], book: list[str], quran: bool) -> li
     return out
 
 
-def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: dict[str, Any], gradings: Gradings
+def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: dict[str, Any], gradings: Gradings,
+          mushaf: Mushaf | None = None, marks: list[dict[str, Any]] | None = None
           ) -> tuple[list[Quote], list[dict[str, Any]]]:
     """(quotes for the text, matches we do not vouch for). `spans`: heard words the layout model marked as a quote.
-    `units`: the engine's answer for the findings' unit ids (the whole ayah or hadith)."""
+    `units`: the engine's answer for the findings' unit ids (the whole ayah or hadith). `marks`: the model's own quote and
+    matn marks; one that holds exact words of the Quran is an ayah, also when the engine found nothing there."""
     quotes: list[Quote] = []
     maybe: list[dict[str, Any]] = []
     taken: set[int] = set()
@@ -193,6 +196,11 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
             heard, book = whole_said[lo:hi], " ".join(written[blo:bhi])
             first, last = heard[0][0], heard[-1][0] + 1
             covered = range(first, last)
+            ayah = mushaf.find([w for _, w in heard]) if mushaf and not quran and last - first == len(heard) else None
+            if ayah and not any(x in taken for x in covered):            # the hadith only quotes it
+                quotes.append(_ayah(ayah, first, last, " ".join(w for _, w in heard)))
+                taken.update(covered)
+                continue
             differs, coverage = _differences(heard, book, quran)
             marked = sum(x in spans for x in covered)
             verified = f.get("confidenceBand") == "VERIFIED"
@@ -222,9 +230,24 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
                 as_book=quran and as_book, differs=differs,
                 full=full, matn=[whole["matnStart"], whole["matnEnd"]] if whole.get("matnEnd") else None, sahihayn=both,
                 gradings=grades[:6], weak=not both and is_weak(grades)))
+    at = {owner: said.words[k]["word"] for k, owner in enumerate(said.owner)}
+    for s in marks or [] if mushaf else []:
+        covered = range(s["i"], s["j"])
+        if s["kind"] not in ("quote", "ayah", "matn") or any(x in taken or x not in at for x in covered):
+            continue
+        words = [at[x] for x in covered]
+        ayah = mushaf.find(words, called_ayah=s["kind"] == "ayah") if mushaf else None
+        if ayah:
+            quotes.append(_ayah(ayah, s["i"], s["j"], " ".join(words)))
+            taken.update(covered)
     quotes.sort(key=lambda q: q.i)
     maybe.sort(key=lambda q: q["i"])
     return quotes, maybe
+
+
+def _ayah(p: Passage, i: int, j: int, said: str) -> Quote:
+    return Quote(id=f"m{i}", i=i, j=j, type="quran", unit="", ref=p.ref, places=p.places, verified=True, score=1.0,
+                 said=said, book=p.text, as_book=True, differs=[], full=p.full)
 
 
 def _holds(full: str, part: str) -> bool:

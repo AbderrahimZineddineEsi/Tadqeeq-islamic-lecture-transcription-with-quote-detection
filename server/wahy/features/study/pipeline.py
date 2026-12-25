@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from wahy.features.study.document import Review, build, check, marked_words
+from wahy.features.study.document import Review, build, check, marked_spans, marked_words
 from wahy.features.study.doubts import Doubt, find_doubts, read_for_suspects
 from wahy.features.study.gradings import Gradings
 from wahy.features.study.layout import cut_pieces, lay_out
@@ -45,6 +45,7 @@ from wahy.features.study.listen import (
 )
 from wahy.features.study.matn import MatnBook
 from wahy.features.study.models import ModelPool
+from wahy.features.study.mushaf import Mushaf
 from wahy.features.study.outline import Section, make_outline
 from wahy.features.study.quotes import engine_words, judge
 
@@ -111,9 +112,9 @@ def clip_times(clips: list[Clip]) -> Words:
 class Pipeline:
     def __init__(self, folder: Path, *, models: ModelPool, whisper: Callable[[Path], tuple[str, Words]],
                  detect: Callable[[Words], list[dict[str, Any]]], units: Callable[[list[str]], dict[str, Any]],
-                 gradings: Gradings, progress: Progress = lambda **_: None, check: Callable[[], None] = lambda: None):
+                 gradings: Gradings, mushaf: Mushaf | None = None, progress: Progress = lambda **_: None, check: Callable[[], None] = lambda: None):
         self.folder, self.models, self.whisper, self.detect, self.units = folder, models, whisper, detect, units
-        self.gradings, self.progress, self.check = gradings, progress, check
+        self.gradings, self.mushaf, self.progress, self.check = gradings, mushaf, progress, check
 
     # ---- what callers do ------------------------------------------------------------------------------------
 
@@ -143,7 +144,8 @@ class Pipeline:
         doubts = [Doubt(**d) for d in read_json(self.folder / "doubts.json", [])]
         review = Review(**read_json(self.folder / "review.json", {}))
         said = engine_words(heard, found["fixes"])
-        quotes, maybe = judge(found["findings"], said, marked_words(pieces, layouts), found["units"], self.gradings)
+        quotes, maybe = judge(found["findings"], said, marked_words(pieces, layouts), found["units"], self.gradings,
+                              self.mushaf, marked_spans(pieces, layouts))
         doc = build(heard, sections, pieces, layouts, quotes=quotes, maybe=maybe, doubts=doubts, book=self._book(),
                     review=review, info={**read_json(self.folder / "info.json", {}),
                                          "quotes_stale": found["fixes"] != review.fixes})

@@ -33,6 +33,12 @@ def key(word: str) -> str:
     return "".join(norm(word))
 
 
+def loose(word_key: str) -> str:
+    """The key without the letters the mushaf writes its own way (الصلوة, ءامنوا). For the Quran only: in a hadith
+    every letter counts."""
+    return re.sub("[ءويا]", "", word_key) if len(word_key) > 3 else word_key
+
+
 def bare(word: str) -> str:
     """The word as heard, without the punctuation and marks around it."""
     return _STRIP.sub("", word)
