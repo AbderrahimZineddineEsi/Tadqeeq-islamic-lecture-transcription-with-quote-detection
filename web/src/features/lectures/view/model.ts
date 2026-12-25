@@ -46,6 +46,10 @@ const BOUNDARY: Record<string, BoundaryKey> = {
 
 export const kindOf = (sourceType: string | undefined): Kind => KIND[sourceType ?? ""] ?? "hadith"; // custom quotes read as hadith
 
+/** A machine calls words found in the Quran ordinary speech. It may be right, but only a person may hide a verse: the
+ *  finding stays on screen and in the exports, and joins the ones to check. */
+const doubtedVerse = (f: { kind: Kind; verdict: VerdictKey; verifier: string | null }) => f.kind === "quran" && f.verdict === "bad" && f.verifier !== "human";
+
 function fromEngine(data: EngineFinding, key: string, id: number | null, verdict?: FindingRow["verdict"]): ViewFinding {
   return {
     key,
@@ -56,7 +60,9 @@ function fromEngine(data: EngineFinding, key: string, id: number | null, verdict
     ref: data.displayRef || data.reference || "",
     candidates: Array.isArray(data.candidateRefs) ? data.candidateRefs : [],
     ambiguous: Boolean(data.isAmbiguous || data.confidenceBand === "AMBIGUOUS"),
-    check: data.needsCheck === true && !(verdict?.verifier === "human" && verdict.verdict !== "NOT_SURE"),
+    check:
+      (data.needsCheck === true && !(verdict?.verifier === "human" && verdict.verdict !== "NOT_SURE")) ||
+      doubtedVerse({ kind: kindOf(data.sourceType), verdict: verdict ? (VERDICT[verdict.verdict] ?? "none") : "none", verifier: verdict?.verifier ?? null }),
     verdict: verdict ? (VERDICT[verdict.verdict] ?? "none") : "none",
     boundary: verdict?.boundary ? (BOUNDARY[verdict.boundary] ?? null) : null,
     verifier: verdict?.verifier ?? null,
@@ -100,7 +106,7 @@ export const isClipped = (f: ViewFinding) => (f.boundary === "missStart" || f.bo
 /** Whether a finding is shown as a quote. A hidden one keeps its words: they show as ordinary speech. */
 export function isShown(f: ViewFinding, filter: Filter): boolean {
   if (filter.kind === "check" ? !f.check : filter.kind !== "all" && f.kind !== filter.kind) return false;
-  if (!filter.show[f.verdict]) return false;
+  if (!filter.show[f.verdict] && !(doubtedVerse(f) && filter.show.unsure)) return false;
   return !filter.clipped || isClipped(f);
 }
 

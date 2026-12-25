@@ -31,10 +31,21 @@ from wahy.features.export.schemas import ExportStyle, ExportStylePatch
 from wahy.features.lectures.models import Word
 from wahy.features.lectures.service import LectureService
 from wahy.features.settings.store import SettingsStore
+from wahy.features.verification.models import Verdict
 
 SETTINGS_KEY = "export"
 KIND_OF = {"QURAN": "quran", "HADITH": "hadith", "ADHKAR": "dhikr"}
 ALL_VERDICTS = frozenset({"CORRECT", "NOT_SURE", "FALSE", "NONE"})
+
+
+def _shown_as(finding: Finding, verdict: Verdict | None) -> str:
+    """The verdict a filter goes by. A machine may doubt a verse, never hide it: only a person can say that words
+    found in the Quran are ordinary speech."""
+    if verdict is None:
+        return "NONE"
+    if verdict.verdict == "FALSE" and verdict.verifier != "human" and finding.source_type == "QURAN":
+        return "NOT_SURE"
+    return verdict.verdict
 
 
 class ExportService:
@@ -121,7 +132,7 @@ class ExportService:
                 visible = [
                     r.id
                     for r in rows
-                    if (newest[r.id].verdict if r.id in newest else "NONE") in show
+                    if _shown_as(r, newest.get(r.id)) in show
                     and (kind == "all" or KIND_OF.get(r.source_type) == kind)
                 ]
         return {

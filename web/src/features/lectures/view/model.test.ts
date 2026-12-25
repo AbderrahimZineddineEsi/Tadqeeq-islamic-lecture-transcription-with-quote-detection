@@ -35,6 +35,15 @@ describe("findings from the server", () => {
 });
 
 describe("filters", () => {
+  test("a machine cannot hide a verse, a person can", () => {
+    const judged = (verifier: string, over = {}) => fromRow(row({ ...over, verdict: { verdict: "FALSE", boundary: "COMPLETE", verifier } }));
+    const noFalse = { ...DEFAULT_FILTER, show: { ...DEFAULT_FILTER.show, bad: false } };
+    expect(isShown(judged("laya"), noFalse)).toBe(true);
+    expect(judged("laya").check).toBe(true);
+    expect(isShown(judged("human"), noFalse)).toBe(false);
+    expect(judged("human").check).toBe(false);
+    expect(isShown({ ...judged("laya"), kind: "hadith" }, noFalse)).toBe(false);
+  });
   test("the ones to check: not sure by the engine, until a person judges them", () => {
     const doubtful = (verdict?: object) => fromRow(row({ data: { ...row({}).data, needsCheck: true }, ...(verdict ? { verdict } : {}) } as never));
     expect(isShown(verse, { ...DEFAULT_FILTER, kind: "check" })).toBe(false);

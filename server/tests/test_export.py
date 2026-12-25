@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from wahy.core.settings import REPO_ROOT, Settings
 from wahy.features.lectures.parsing import TimedWord
+from wahy.features.verification.models import Verdict
 from wahy.main import create_app
 
 SMALL_CORPUS = REPO_ROOT / "engine" / "src" / "fixtures" / "small-corpus.json"
@@ -89,6 +90,19 @@ def test_the_verdict_filter_hides_quotes_but_keeps_their_words(app):
     assert " ".join(c["text"] for c in caps).split() == TEXT.split()
     only_quran = get(app, "txt", kind="quran")
     assert "﴿" in only_quran and "«" not in only_quran
+
+
+def test_a_machine_cannot_hide_a_verse_but_a_person_can(app):
+    verse = next(f for f in app.get(f"/api/lectures/{app.lecture_id}/findings").json()["findings"]
+                 if f["source_type"] == "QURAN")
+    show = ["CORRECT", "NOT_SURE", "NONE"]
+    with app.app.state.db.session() as s:
+        s.add(Verdict(finding_id=verse["id"], verdict="FALSE", boundary="COMPLETE", verifier="laya", details={}))
+        s.commit()
+    assert "﴿قل هو الله أحد﴾" in get(app, "txt", show=show)
+    app.put(f"/api/findings/{verse['id']}/verdict", json={"verdict": "FALSE"})
+    assert "﴿قل هو الله أحد﴾" not in get(app, "txt", show=show)
+    app.put(f"/api/findings/{verse['id']}/verdict", json={"verdict": "CORRECT"})
 
 
 def test_standard_script_shows_the_source_text(app):
