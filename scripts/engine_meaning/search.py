@@ -13,6 +13,9 @@ from index import embed, load_model
 
 TASK = "Instruct: Given a passage of an Arabic lecture that retells a hadith or a verse in other words, find the original text\nQuery:"
 WORDS = 0.3
+LEAST = 2        # a passage with fewer telling words («عن النبي صلى الله عليه وسلم») is like every hadith: no answer
+SET_PHRASES = re.compile(r"(?:صلى|صلي) الله عليه (?:و(?:على |علي )?(?:آله|اله) )?وسلم|عليه الصلاة والسلام|رضي الله (?:تعالى )?عنه(?:ما|م|ا)?|رحمه الله(?: تعالى)?|عز وجل|جل وعلا|(?:سبحانه|تبارك) وتعالى")
+TALK = {"قال", "يقول", "رسول", "نبي", "نبينا", "الله", "حديث", "احاديث", "صحيح", "يعني", "هذا", "هذه", "ذلك", "الذي", "التي", "شيخ"}
 FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي", "ء": None})
 
 
@@ -41,16 +44,19 @@ class Search:
         self.tok, self.model = load_model(device)
 
     def find(self, passages, top=5):
+        passages = [SET_PHRASES.sub(" ", p) for p in passages]
         q = np.concatenate([embed([TASK + p], self.tok, self.model, 256) for p in passages])
         out = []
         for p, near in zip(passages, q @ self.v.T):
             shared = np.zeros(len(self.texts), np.float32); total = 0
-            for w in stems(p):
+            for w in stems(p) - TALK:
                 rare = math.log(len(self.texts) / (1 + len(self.where.get(w, ()))))
                 total += rare
                 if w in self.where:
                     shared[self.where[w]] += rare
             shared /= total or 1
+            if len(stems(p) - TALK) < LEAST:
+                out.append([]); continue
             score, rows, seen = near + WORDS * shared, [], set()
             for k in np.argsort(-score)[:200]:
                 text, ids = self.texts[k]
