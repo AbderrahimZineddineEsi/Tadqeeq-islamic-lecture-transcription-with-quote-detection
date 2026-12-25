@@ -31,7 +31,7 @@ import httpx
 from wahy.core.ai.fake import FakeVerifier
 from wahy.core.ai.gemini import GeminiProvider
 from wahy.core.ai.groq import GroqAsr
-from wahy.core.ai.laya_local import LayaLocal
+from wahy.core.ai.laya_local import LayaLocal, default_checkpoint
 from wahy.core.ai.log import RequestLog
 from wahy.core.ai.openrouter import Catalog, JevProvider, OpenRouterChatProvider
 from wahy.core.ai.pacer import Pacer
@@ -84,7 +84,9 @@ class AiLayer:
             sleep=sleep,
         )
         self.groq = GroqAsr(self.log, lambda: settings.key("groq"), transport=transport, sleep=sleep)
-        self.laya = laya or LayaLocal(self.log, gpu)
+        self.laya = laya or LayaLocal(
+            self.log, gpu, checkpoint=default_checkpoint(settings.data_dir)
+        )
         self.fake = fake or FakeVerifier(self.log)
 
     def verifier(self, name: str) -> Verifier:

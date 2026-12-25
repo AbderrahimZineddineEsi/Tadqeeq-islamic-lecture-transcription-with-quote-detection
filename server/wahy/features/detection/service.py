@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import delete, func, insert, select
 
@@ -72,12 +72,20 @@ def split_choice(choice: str) -> tuple[str, str]:
     return engine, profile or "normal"
 
 
+class LayaCheck(Protocol):
+    """What the verification feature offers a detection: Laya as the second judge of the engine's findings."""
+
+    def can_join(self, engine: str) -> bool: ...
+    def start_joint(self, lecture_id: int) -> JobSnapshot | None: ...
+
+
 class DetectionService:
     def __init__(self, db: Database, settings: Settings, jobs: JobRunner, engine: EngineClient,
                  lectures: LectureService, corpora: CorporaService):
         self.db, self.settings, self.jobs, self.engine = db, settings, jobs, engine
         self.lectures, self.corpora = lectures, corpora
         self.store = SettingsStore(db)
+        self.laya_check: LayaCheck | None = None      # set in main.py: features/verification
         jobs.register("detect", self.run_job)
 
     # ---- settings ------------------------------------------------------------------------------------------
@@ -104,12 +112,13 @@ class DetectionService:
     # ---- the job -------------------------------------------------------------------------------------------
 
     def start(self, lecture_id: int, *, engine: str | None = None, qiraat: str | None = None,
-              adhkar: bool | None = None) -> JobSnapshot:
+              adhkar: bool | None = None, laya: bool | None = None) -> JobSnapshot:
         """Detect in a lecture, in the background. What is left out comes from the saved settings."""
         self.lectures.list_one(lecture_id)                      # LectureNotFound
         saved = self.get_settings()
         params = {"engine": engine or saved.engine, "qiraat": qiraat or saved.qiraat,
-                  "adhkar": saved.adhkar if adhkar is None else adhkar}
+                  "adhkar": saved.adhkar if adhkar is None else adhkar,
+                  "laya": saved.laya if laya is None else laya}
         return self.jobs.submit("detect", params, lecture_id=lecture_id)
 
     def run_job(self, ctx: JobContext) -> dict[str, Any]:
@@ -121,12 +130,19 @@ class DetectionService:
         if not words:
             raise NothingToDetect("the lecture has no words; transcribe it or add text first")
         ctx.progress(stage="detect", percent=None)
+        # with Laya as second judge the engine also gives its doubtful findings, and Laya sorts them out
+        check = self.laya_check if ctx.params.get("laya") else None
+        if check and check.can_join(choice):
+            choice = f"{split_choice(choice)[0]}:loose"
+        else:
+            check = None
         options = self.engine_options(engine=choice, qiraat=ctx.params["qiraat"], adhkar=ctx.params["adhkar"])
         findings = self.engine.detect(words, options)
         ctx.progress(stage="save", percent=None)
         self._replace_findings(lecture_id, choice, findings)
         ctx.progress(stage="save", percent=100)
-        return {"engine": choice, "count": len(findings),
+        judging = check.start_joint(lecture_id) if check else None
+        return {"engine": choice, "count": len(findings), "laya_job": judging.id if judging else None,
                 "by_type": dict(Counter(f.get("sourceType") for f in findings)), "word_count": len(words),
                 "hadith_source": self.corpora.active_source()}
 

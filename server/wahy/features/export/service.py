@@ -39,8 +39,8 @@ ALL_VERDICTS = frozenset({"CORRECT", "NOT_SURE", "FALSE", "NONE"})
 
 
 def _shown_as(finding: Finding, verdict: Verdict | None) -> str:
-    """The verdict a filter goes by. A machine may doubt a verse, never hide it: only a person can say that words
-    found in the Quran are ordinary speech."""
+    """The verdict a filter goes by. A machine may doubt a verse, never hide it: only a person can say
+    that words found in the Quran are ordinary speech."""
     if verdict is None:
         return "NONE"
     if verdict.verdict == "FALSE" and verdict.verifier != "human" and finding.source_type == "QURAN":

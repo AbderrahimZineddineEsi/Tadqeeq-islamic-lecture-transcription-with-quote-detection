@@ -50,6 +50,8 @@ describe("filters", () => {
     expect(isShown(doubtful(), { ...DEFAULT_FILTER, kind: "check" })).toBe(true);
     expect(doubtful({ verdict: "CORRECT", boundary: "COMPLETE", verifier: "laya" }).check).toBe(true);
     expect(doubtful({ verdict: "CORRECT", boundary: "COMPLETE", verifier: "human" }).check).toBe(false);
+    const together = (verdict: string) => doubtful({ verdict, boundary: "COMPLETE", verifier: "laya", details: { joint: { probability: 0.5 } } });
+    expect(["CORRECT", "NOT_SURE", "FALSE"].map((v) => together(v).check)).toEqual([false, true, true]); // a verse
   });
   test("by kind", () => {
     expect(isShown(verse, { ...DEFAULT_FILTER, kind: "hadith" })).toBe(false);

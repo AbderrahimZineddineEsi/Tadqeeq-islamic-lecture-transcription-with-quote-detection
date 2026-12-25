@@ -48,7 +48,7 @@ def test_detect_runs_as_a_job_and_saves_the_findings_as_the_engine_gave_them(api
     job = run_job(api, r.json())
     assert job["status"] == "done" and job["lecture_id"] == lecture_id
     assert job["result"] == {"engine": "v5", "count": 2, "by_type": {"QURAN": 2}, "word_count": 20,
-                             "hadith_source": "wahy_default"}
+                             "hadith_source": "wahy_default", "laya_job": None}
 
     saved = api.get(f"/api/lectures/{lecture_id}/findings").json()
     assert saved["count"] == 2
@@ -77,9 +77,9 @@ def test_the_engine_choice_qiraah_and_adhkar_switch_reach_the_engine(api):
 
 
 def test_saved_detection_settings_are_the_defaults_and_bad_values_are_refused(api):
-    assert api.get("/api/detection/settings").json() == {"engine": "v5", "qiraat": "AUTO", "adhkar": True}
+    assert api.get("/api/detection/settings").json() == {"engine": "v5", "qiraat": "AUTO", "adhkar": True, "laya": True}
     r = api.patch("/api/detection/settings", json={"engine": "v4", "adhkar": False})
-    assert r.json() == {"engine": "v4", "qiraat": "AUTO", "adhkar": False}
+    assert r.json() == {"engine": "v4", "qiraat": "AUTO", "adhkar": False, "laya": True}
     assert api.get("/api/detection/settings").json()["engine"] == "v4"          # remembered
 
     lecture_id = make_lecture(api)

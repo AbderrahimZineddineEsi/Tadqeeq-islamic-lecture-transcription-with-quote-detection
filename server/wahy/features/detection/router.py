@@ -52,7 +52,7 @@ def detect(lecture_id: int, service: Detection, body: DetectRequest | None = Non
     body = body or DetectRequest()
     with detection_errors():
         return DetectStarted(job=service.start(lecture_id, engine=body.engine, qiraat=body.qiraat,
-                                               adhkar=body.adhkar))
+                                               adhkar=body.adhkar, laya=body.laya))
 
 
 @router.get("/api/lectures/{lecture_id}/findings")

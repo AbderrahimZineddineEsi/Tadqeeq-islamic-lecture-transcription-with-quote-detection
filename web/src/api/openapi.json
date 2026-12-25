@@ -782,7 +782,7 @@
           "engine": {
             "anyOf": [
               {
-                "pattern": "^v[345](:loose)?$",
+                "pattern": "^v[34567](:loose)?$",
                 "type": "string"
               },
               {
@@ -790,6 +790,17 @@
               }
             ],
             "title": "Engine"
+          },
+          "laya": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Laya"
           },
           "qiraat": {
             "anyOf": [
@@ -835,7 +846,7 @@
           "engine": {
             "anyOf": [
               {
-                "pattern": "^v[345](:loose)?$",
+                "pattern": "^v[34567](:loose)?$",
                 "type": "string"
               },
               {
@@ -843,6 +854,17 @@
               }
             ],
             "title": "Engine"
+          },
+          "laya": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Laya"
           },
           "qiraat": {
             "anyOf": [
@@ -871,9 +893,15 @@
           },
           "engine": {
             "default": "v5",
-            "pattern": "^v[345](:loose)?$",
+            "pattern": "^v[34567](:loose)?$",
             "title": "Engine",
             "type": "string"
+          },
+          "laya": {
+            "default": true,
+            "description": "Laya checks what the engine found, when it can (features/verification)",
+            "title": "Laya",
+            "type": "boolean"
           },
           "qiraat": {
             "default": "AUTO",

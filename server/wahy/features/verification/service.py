@@ -55,7 +55,7 @@ from wahy.features.lectures.models import Lecture
 from wahy.features.lectures.service import LectureNotFound, LectureService
 from wahy.features.settings.store import SettingsStore
 from wahy.features.training.models import Label
-from wahy.features.verification import prompts
+from wahy.features.verification import joint, prompts
 from wahy.features.verification.models import Verdict
 from wahy.features.verification.schemas import (
     Approved,
@@ -163,6 +163,7 @@ class Plan:
     system_prompt: str
     envelope_ms: int
     by_index: dict[int, int] = field(default_factory=dict)  # finding index → finding id
+    laya_model: str | None = None  # the name Laya was trained under, for the joint rule (joint.py)
 
     def chunks(self) -> list[list[Planned]]:
         return [self.items[i : i + self.per_request] for i in range(0, len(self.items), self.per_request)]
@@ -341,6 +342,7 @@ class VerificationService:
             system,
             envelope_ms,
             by_index={i: r.id for i, r in enumerate(rows)},
+            laya_model=self.ai.laya.model_name(o.laya_checkpoint) if provider == "laya" else None,
         )
 
     def _provider_options(self, o: PassOptions) -> tuple[str, Any, str]:
@@ -471,6 +473,39 @@ class VerificationService:
         }
         return self.jobs.submit("verify", params, lecture_id=lecture_id)
 
+    # ---- the check after a detection (Laya and the engine together) ----------------------------------------
+
+    def can_join(self, engine: str) -> bool:
+        """Whether Laya can judge this engine's findings with the joint rule: it is installed, and the rule
+        was fitted for the two of them."""
+        laya, r = self.ai.laya, joint.rule()
+        fits = engine.partition(":")[0] == r["engine"] and laya.model_name() == r["model"]
+        return fits and laya.installed()
+
+    def start_joint(self, lecture_id: int) -> JobSnapshot | None:
+        """Laya judges every finding of a fresh detection. What the engine itself only doubted and the two
+        reject is left out, as in a detection without the doubtful ones. A finding that the engine was sure of
+        always stays on the list, whatever Laya says."""
+        ids = [r.id for r in self._rows(lecture_id)]
+        if not ids:
+            return None
+        o = self.get_options().model_copy(update={"provider": "laya", "laya_checkpoint": None})
+        params = {"options": o.model_dump(), "finding_ids": ids, "scope": "ALL", "drop_rejected": True}
+        return self.jobs.submit("verify", params, lecture_id=lecture_id)
+
+    def _drop_rejected(self, lecture_id: int, job_id: str) -> None:
+        with self.db.session() as s:
+            rejected = s.scalars(
+                select(Finding)
+                .join(Verdict, Verdict.finding_id == Finding.id)
+                .where(Finding.lecture_id == lecture_id, Verdict.job_id == job_id, Verdict.verdict == "FALSE")
+            )
+            newest = DetectionService._newest_verdicts(s, lecture_id)
+            for f in rejected:
+                machine = f.id in newest and newest[f.id].verifier == "laya"
+                if machine and f.data.get("needsCheck"):
+                    f.deleted = True
+
     def run_job(self, ctx: JobContext) -> dict[str, Any]:
         lecture_id = ctx.lecture_id
         assert lecture_id is not None
@@ -547,6 +582,8 @@ class VerificationService:
             state["failed"] = state["failed"] + failed_now
             ctx.save_checkpoint(state)
             report(waiting=None)
+        if ctx.params.get("drop_rejected"):
+            self._drop_rejected(lecture_id, ctx.job_id)
         result = self.metrics(
             ctx.job_id,
             live={
@@ -565,8 +602,15 @@ class VerificationService:
     ) -> Verdict:
         """One verdict for target finding `t` of item `p` (the old app's per-finding loop in
         runBatchAiVerification)."""
-        verdict = answer.verdict or "NOT_SURE"
-        st = p.item.state
+        verdict, confidence = answer.verdict or "NOT_SURE", answer.confidence
+        st, row = p.item.state, plan.rows[t]
+        joined = None
+        if plan.provider == "laya":
+            joined = joint.judge(
+                row.data, engine=row.engine, model=plan.laya_model, probabilities=answer.probabilities
+            )
+        if joined:
+            verdict, confidence = joined.verdict, joined.probability
         is_first = not p.grouped or t == p.members[0]
         is_last = not p.grouped or t == p.members[-1]
         start_missing, end_missing = answer.start_missing, answer.end_missing
@@ -611,6 +655,8 @@ class VerificationService:
             }
         details = {
             "probabilities": answer.probabilities,
+            # the engine and Laya together decided the verdict; what Laya alone said
+            "joint": {"probability": joined.probability, "laya": answer.verdict} if joined else None,
             "boundary_confidence": b_conf,
             "boundary_probabilities": b_probs,
             "boundary_source": "rule" if by_rule else "model",
@@ -628,7 +674,7 @@ class VerificationService:
             model=answer.model or plan.model,
             verdict=verdict,
             boundary=to_saved_boundary(boundary),
-            confidence=answer.confidence,
+            confidence=confidence,
             reason=answer.reason,
             job_id=job_id,
             ai_request_id=answer.request_id,

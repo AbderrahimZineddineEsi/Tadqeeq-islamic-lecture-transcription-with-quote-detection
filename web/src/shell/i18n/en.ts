@@ -869,6 +869,8 @@ export const en: Record<MessageKey, string> = {
   "corp.adhkar.filter.all": "All",
   "corp.adhkar.filter.initial": "Initial",
   "corp.adhkar.filter.mine": "Mine",
+  "engine.laya": "Laya checks what the engine found",
+  "engine.layaHelp": "A second look at every quote, on this computer. It takes a minute or two for a lecture.",
   "corp.adhkar.detect": "Detect adhkar",
   "corp.adhkar.text": "Dhikr",
   "corp.adhkar.kind": "Kind",

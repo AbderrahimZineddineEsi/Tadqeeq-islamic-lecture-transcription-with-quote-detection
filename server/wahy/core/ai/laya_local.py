@@ -40,6 +40,7 @@ log = logging.getLogger("wahy.ai.laya")
 DEFAULT_CHECKPOINT = "ZenoAbderrahim/laya-wahy-r6-v3_mixed"
 BASE_CHECKPOINT = "convaiinnovations/laya-multilingual"
 CONFIG_FILE = "rl_agent_config.json"
+LOCAL_FOLDER = "laya"  # data/laya/<name>/: checkpoints kept on this computer
 HIDDEN_STATE_KEYS = ("engine_score", "engine_confidence_band")
 AUTO_CUDA_MIN_FREE_MB = 850
 DEVICES = ("auto", "cuda", "cpu")
@@ -124,6 +125,12 @@ def read_checkpoint_config(checkpoint: str) -> dict[str, Any] | None:
         if file.exists():
             return json.loads(file.read_text(encoding="utf-8"))
     return None
+
+
+def default_checkpoint(data_dir: Path) -> str:
+    """The newest checkpoint folder in data/laya (r8 before r7), or the published one when there is none."""
+    kept = sorted((data_dir / LOCAL_FOLDER).glob(f"*/{CONFIG_FILE}"), reverse=True)
+    return str(kept[0].parent) if kept else DEFAULT_CHECKPOINT
 
 
 def laya_installed() -> bool:
@@ -249,12 +256,13 @@ class LayaLocal:
         loader: Callable[[str, str], LoadedLaya] = load_laya,
         read_config: Callable[[str], dict[str, Any] | None] = read_checkpoint_config,
         installed: Callable[[], bool] = laya_installed,
+        checkpoint: str = DEFAULT_CHECKPOINT,
         vram: Callable[[], dict[str, Any]] = vram_status,
     ):
         self.log, self.gpu = log, gpu
         self._loader, self._read_config, self._installed, self._vram = loader, read_config, installed, vram
         self._lock = threading.Lock()
-        self.checkpoint, self.device = DEFAULT_CHECKPOINT, "auto"
+        self.checkpoint, self.device = checkpoint, "auto"
         self._loaded: LoadedLaya | None = None  # set by the loader, cleared by the unloader
 
     # ---- choosing and loading ------------------------------------------------------------------------------
@@ -325,6 +333,19 @@ class LayaLocal:
             log.warning("could not read %s's config: %s", ckpt, e)
             return None
         return envelope_from_config(config) if config is not None else None
+
+    def model_name(self, checkpoint: str | None = None) -> str | None:
+        """The name the model was trained under (its config's `model_name`), or None when it can't be read."""
+        ckpt = (checkpoint or "").strip() or self.checkpoint
+        loaded = self._loaded
+        try:
+            config = loaded.config if loaded and loaded.checkpoint == ckpt else self._read_config(ckpt)
+        except (OSError, ValueError):
+            return None
+        return (config or {}).get("model_name")
+
+    def installed(self) -> bool:
+        return self._installed()
 
     def status(self) -> LayaStatus:
         loaded = self._loaded

@@ -2253,6 +2253,8 @@ export interface components {
             adhkar?: boolean | null;
             /** Engine */
             engine?: string | null;
+            /** Laya */
+            laya?: boolean | null;
             /** Qiraat */
             qiraat?: string | null;
         };
@@ -2266,6 +2268,8 @@ export interface components {
             adhkar?: boolean | null;
             /** Engine */
             engine?: string | null;
+            /** Laya */
+            laya?: boolean | null;
             /** Qiraat */
             qiraat?: string | null;
         };
@@ -2285,6 +2289,12 @@ export interface components {
              * @default v5
              */
             engine: string;
+            /**
+             * Laya
+             * @description Laya checks what the engine found, when it can (features/verification)
+             * @default true
+             */
+            laya: boolean;
             /**
              * Qiraat
              * @default AUTO

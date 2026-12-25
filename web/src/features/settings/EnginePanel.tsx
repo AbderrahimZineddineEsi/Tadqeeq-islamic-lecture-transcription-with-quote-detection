@@ -57,6 +57,10 @@ export function EnginePanel() {
           <input type="checkbox" checked={s?.adhkar ?? true} disabled={!s} onChange={(e) => update.mutate({ adhkar: e.target.checked })} />
           {t("corp.adhkar.detect")}
         </label>
+        <label className="switch">
+          <input type="checkbox" checked={s?.laya ?? true} disabled={!s} onChange={(e) => update.mutate({ laya: e.target.checked })} data-testid="engine-laya" />
+          <span>{t("engine.laya")}<small className="block text-ink-3">{t("engine.layaHelp")}</small></span>
+        </label>
       </div>
     </section>
   );

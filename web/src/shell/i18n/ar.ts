@@ -870,6 +870,8 @@ export const ar = {
   "corp.adhkar.filter.all": "الكل",
   "corp.adhkar.filter.initial": "الأولى",
   "corp.adhkar.filter.mine": "أذكاري",
+  "engine.laya": "لايا يراجع ما وجده المحرّك",
+  "engine.layaHelp": "نظرة ثانية في كل نقل، على هذا الجهاز. تستغرق دقيقة أو دقيقتين للدرس.",
   "corp.adhkar.detect": "كشف الأذكار",
   "corp.adhkar.text": "الذكر",
   "corp.adhkar.kind": "النوع",

@@ -8,7 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from wahy.core.jobs import JobSnapshot
 
-# "v3", "v4", "v5", "v5:loose" (the old app's engine choice), "v6", or "v6:loose" (also the findings that need a check)
+# "v3", "v4", "v5", "v5:loose" (the old app's engine choice), "v6", or "v6:loose"
+# (also the findings that need a check), "v7", "v7:loose"
 EngineChoice = Annotated[str, StringConstraints(pattern=r"^v[34567](:loose)?$")]
 Qiraah = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_]{1,32}$")]
 
@@ -19,9 +20,11 @@ class DetectionSettings(BaseModel):
     engine: EngineChoice = "v5"
     qiraat: Qiraah = "AUTO"
     adhkar: bool = Field(True, description="look for adhkar too")
+    laya: bool = Field(True, description="Laya checks what the engine found, when it can")
 
 
 class DetectionPatch(BaseModel):
+    laya: bool | None = None
     engine: EngineChoice | None = None
     qiraat: Qiraah | None = None
     adhkar: bool | None = None

@@ -51,6 +51,8 @@ export const kindOf = (sourceType: string | undefined): Kind => KIND[sourceType 
 const doubtedVerse = (f: { kind: Kind; verdict: VerdictKey; verifier: string | null }) => f.kind === "quran" && f.verdict === "bad" && f.verifier !== "human";
 
 function fromEngine(data: EngineFinding, key: string, id: number | null, verdict?: FindingRow["verdict"]): ViewFinding {
+  // the engine and Laya decided this verdict together (server: verification/joint.py): it settles the engine's doubt
+  const joint = Boolean(verdict?.verifier === "laya" && (verdict.details as Record<string, unknown> | null | undefined)?.joint);
   return {
     key,
     id,
@@ -61,7 +63,7 @@ function fromEngine(data: EngineFinding, key: string, id: number | null, verdict
     candidates: Array.isArray(data.candidateRefs) ? data.candidateRefs : [],
     ambiguous: Boolean(data.isAmbiguous || data.confidenceBand === "AMBIGUOUS"),
     check:
-      (data.needsCheck === true && !(verdict?.verifier === "human" && verdict.verdict !== "NOT_SURE")) ||
+      (joint ? verdict?.verdict === "NOT_SURE" : data.needsCheck === true && !(verdict?.verifier === "human" && verdict.verdict !== "NOT_SURE")) ||
       doubtedVerse({ kind: kindOf(data.sourceType), verdict: verdict ? (VERDICT[verdict.verdict] ?? "none") : "none", verifier: verdict?.verifier ?? null }),
     verdict: verdict ? (VERDICT[verdict.verdict] ?? "none") : "none",
     boundary: verdict?.boundary ? (BOUNDARY[verdict.boundary] ?? null) : null,

@@ -104,6 +104,7 @@ def create_app(settings: Settings | None = None, web_dir: Path | None = None) ->
                                                app.state.corpora)
         app.state.verification = VerificationService(db, s, jobs, app.state.engine, app.state.ai,
                                                      app.state.lectures, app.state.detection)
+        app.state.detection.laya_check = app.state.verification
         app.state.editing = EditingService(db, app.state.engine, app.state.lectures, app.state.detection,
                                            app.state.verification)
         app.state.export = ExportService(db, app.state.engine, app.state.lectures, app.state.detection,
