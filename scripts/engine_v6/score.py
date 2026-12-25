@@ -77,7 +77,7 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("labels"); a.add_argument("findings"); a.add_argument("--accepted", action="store_true"); a.add_argument("--show")
     a = a.parse_args()
-    n, missed, wrong = score(json.load(open(a.labels)), load(a.findings), a.accepted)
+    n, missed, wrong = score([q for f in a.labels.split(",") for q in json.load(open(f))], load(a.findings), a.accepted)
     print(" ", line(n))
     if a.show:
         W = {d["id"]: d["w"] for d in map(json.loads, open(a.show))}

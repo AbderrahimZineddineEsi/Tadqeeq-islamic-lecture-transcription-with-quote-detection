@@ -1,20 +1,20 @@
-"""Trains the decision step of engine v6 and writes engine/models/v6/decision.json.
+"""Trains the two stages of engine v7's decision and writes engine/models/v7/decision.json (engine v6 keeps its own file).
 
-    python scripts/engine_v6/train.py --out engine/models/v6/decision.json \
-        --full labels.json=candidates.jsonl ... --verdicts sonnet.json=candidates.jsonl ... [--save-oof oof.json]
+    python scripts/engine_v6/train.py first --out decision.json --save-oof oof.json --full labels.json[,labels2.json]=candidates.jsonl ...
+    (findings.ts --oof oof.json --pool pool.jsonl : the findings that stay, measured by the engine itself)
+    python scripts/engine_v6/train.py second --out decision.json --save-oof oof2.json --full labels.json[,labels2.json]=pool.jsonl ...
 
---full      lectures in which every quote is labelled: [{id, s, e, t, f}], s..e are normalised words (inclusive),
-            t = Q Quran, H hadith, D dua, A athar, K formula (ignored); f = m by meaning (ignored), else a real quote
---verdicts  lectures where only some findings were judged: {"lecture|start-end|unit": {"answer": {"verdict": ...}}};
-            candidates nobody judged are left out
-Candidates come from candidates.ts. The table printed at the end is cross-validated: no lecture is scored by a model
-that saw it.
+Labels: lectures in which EVERY quote is marked: [{id, s, e, t, f}], s..e are normalised words (inclusive),
+t = Q Quran, H hadith, D dua, A athar, K formula (ignored); f = m by meaning (ignored), else a real quote.
+--report NAME ... prints and scores only the label files whose name holds NAME; all files are trained on.
+--part 0.5 uses half of the lectures for training, for the learning curve.
+All tables and saved answers are cross-validated: no lecture is scored by a model that saw it, in either stage: the folds
+are cut by the lecture's name, so both commands cut them the same way.
 """
-import argparse, collections, json
+import argparse, collections, hashlib, json, os
 import numpy as np
-from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.ensemble import ExtraTreesClassifier, HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import StandardScaler
 
 
@@ -45,40 +45,41 @@ def label_full(c, quotes):
     return -1 if touched else 0
 
 
-def label_verdicts(c, judged):
-    n, best = c["e"] - c["s"] + 1, -1
-    for g in judged:
-        o = overlap(c, g)
-        if g["q"] == (kind(c) == "Q") and o >= 2 and o >= 0.5 * min(n, g["e"] - g["s"] + 1):
-            best = max(best, g["ok"])
-    return best
-
-
 def load(path):
-    return [json.loads(l) for l in open(path)]
+    with open(path) as f:
+        for line in f:
+            if line.strip():
+                yield json.loads(line)
 
 
-def read_pairs(pairs, full):
-    X, y, group, where, names = [], [], [], [], None
+def quotes_of(files):
+    by = collections.defaultdict(list)
+    for name in files.split(","):
+        for q in json.load(open(name)):
+            by[q["id"]].append(q)
+    return by
+
+
+def fold_of(lecture, folds, salt="v7"):
+    """The same fold for a lecture in every command and whatever else is trained on."""
+    return int(hashlib.md5(f"{salt}{lecture}".encode()).hexdigest(), 16) % folds
+
+
+def keep_part(lecture, part):
+    return part >= 1 or int(hashlib.md5(f"part{lecture}".encode()).hexdigest(), 16) % 1000 < 1000 * part
+
+
+def read_first(pairs):
+    X, y, group, where, names, source = [], [], [], [], None, []
     for pair in pairs:
         labels, cands = pair.split("=")
-        raw, by = json.load(open(labels)), collections.defaultdict(list)
-        if full:
-            for q in raw:
-                by[q["id"]].append(q)
-        else:
-            for key, v in raw.items():
-                i, span, unit = key.split("|")
-                s, e = map(int, span.split("-"))
-                by[i].append({"s": s, "e": e, "q": unit[0].isdigit(), "ok": int(v["answer"]["verdict"] != "FALSE")})
+        by = quotes_of(labels)
         for d in load(cands):
             names = d["features"]
+            X.append(np.array([c.pop("x") for c in d["c"]], np.float32).reshape(-1, len(names)))
             for c in d["c"]:
-                lab = label_full(c, by[d["id"]]) if full else label_verdicts(c, by[d["id"]])
-                if not full and lab < 0:
-                    continue
-                X.append(c["x"]); y.append(lab); group.append(d["id"]); where.append(c)
-    return hold(np.array(X, float), names), np.array(y), np.array(group), where, names
+                y.append(label_full(c, by[d["id"]])); group.append(d["id"]); where.append(c); source.append(labels)
+    return np.vstack(X).astype(float), np.array(y), np.array(group), where, names, np.array(source)
 
 
 def quote_weights(where, group, y):
@@ -99,6 +100,8 @@ DIRECTION = dict(raw=1, runCost=1, exactCost=1, rawPerWord=1, matched=1, exact=1
                  coverage=1, rawPerToken=1, runShare=1, exactShare=1, whole=1, verseShare=1, pairShare=1, cue=1, hadithWord=1, honorific=1, said=1,
                  quranWord=1, cueNear=1, verseAfter=1, sourceAfter=1, elsewhere=1, chain=1, v5Pass=1, v5Score=1, v5Ratio=1, v5SameUnit=1,
                  v5Coverage=1, v5Run=1, v5Content=1)
+# «الحديث» before a verse, or «الآية» before a hadith, may speak against it
+FREE = {"QURAN": {"hadithWord", "honorific", "sourceAfter"}, "HADITH": {"quranWord", "verseAfter"}}
 
 
 def fit_one(X, y, w, names, quran, bags=2):
@@ -107,19 +110,13 @@ def fit_one(X, y, w, names, quran, bags=2):
     keep = ~easy | (np.random.RandomState(0).rand(len(y)) < 0.2)
     X, y, w = X[keep], y[keep], np.where(easy, 5 * w, w)[keep]
     scale = StandardScaler().fit(X)
-    direction = [DIRECTION.get(n, 0) for n in names]
+    free = FREE["QURAN" if quran else "HADITH"]
+    direction = [0 if n in free else DIRECTION.get(n, 0) for n in names]
     trees = [HistGradientBoostingClassifier(max_depth=5, max_iter=120, learning_rate=0.08, min_samples_leaf=20, l2_regularization=3,
                                             max_features=0.5, monotonic_cst=direction, random_state=k).fit(X, y, sample_weight=w) for k in range(bags)]
     # verses: trees alone, held to DIRECTION; hadiths: the average with a straight line did a little better
     line = None if quran else LogisticRegression(C=0.3, max_iter=400).fit(scale.transform(X), y, sample_weight=w)
     return trees, scale, line
-
-
-def hold(X, names):
-    """A hadith piece of three words or less is not trusted because its hadith is quoted nearby: that was half chance."""
-    X = X.copy()
-    X[(X[:, names.index("matched")] <= 3) & (X[:, names.index("isQuran")] == 0), names.index("elsewhere")] = 0
-    return X
 
 
 def fit(X, y, w, quran, names):
@@ -149,79 +146,147 @@ def stored(model):
             "linear": None if line is None else {"mean": scale.mean_.tolist(), "scale": scale.scale_.tolist(), "weights": line.coef_[0].tolist(), "bias": float(line.intercept_[0])}}
 
 
-def places(cands, bar):
-    """The findings a bar leaves: overlapping candidates of one kind are one finding."""
-    out = []
-    for c in sorted((c for c in cands if c["p"] >= bar), key=lambda c: -c["x"][0]):
-        if not any(kind(c) == kind(o) and overlap(c, o) > 0.3 * min(c["e"] - c["s"] + 1, o["e"] - o["s"] + 1) for o in out):
-            out.append(c)
+def fit_second(X, y, quran, trees=300):
+    """One forest for verses and one for hadiths, on the findings themselves: about one row per mark, as the score counts."""
+    return {k: ExtraTreesClassifier(trees, min_samples_leaf=max(3, (quran == k).sum() // 1500), max_features=0.3, n_jobs=3, random_state=0).fit(X[quran == k], y[quran == k])
+            for k in (0, 1)}
+
+
+def predict_second(model, X, quran):
+    p = np.zeros(len(X))
+    for k, forest in model.items():
+        if (quran == k).any():
+            p[quran == k] = forest.predict_proba(X[quran == k])[:, 1]
+    return p
+
+
+def stored_second(forest):
+    """All trees in flat lists; read by DecisionModel.second()."""
+    out = {"roots": [], "feature": [], "value": [], "left": [], "right": []}
+    for one in forest.estimators_:
+        t, base = one.tree_, len(out["feature"])
+        real = t.value[:, 0, 1] / t.value[:, 0].sum(1)
+        leaf = t.children_left < 0
+        out["roots"].append(base)
+        out["feature"] += np.where(leaf, -1, t.feature).tolist()
+        out["value"] += [round(float(r), 4) if l else round(float(h), 6) for l, r, h in zip(leaf, real, t.threshold)]
+        out["left"] += np.where(leaf, 0, t.children_left + base).tolist()
+        out["right"] += np.where(leaf, 0, t.children_right + base).tolist()
     return out
 
 
-def table(title, docs, quotes, k, bars):
-    rows = []
-    for bar in bars:
-        found = total = real = shown = 0
-        for i, cands in docs.items():
-            got = [c for c in places(cands, bar) if kind(c) == k]
-            mine = [q for q in quotes[i] if ("Q" if q["t"] == "Q" else "H") == k and q["t"] != "K" and q["f"] != "m"]
-            total += len(mine); shown += len(got)
-            for q in mine:
-                found += any(overlap(c, q) >= max(1, min(3, 0.5 * (q["e"] - q["s"] + 1))) for c in got)
-            real += sum(any(overlap(c, q) >= 1 for q in quotes[i]) for c in got)
-        rows.append(f"{bar:.2f}: {found}/{total}={found/max(1,total):.3f} P {real/max(1,shown):.3f}")
-    print(f"{title:16}{k}  " + "  ".join(rows))
+def label_finding(marked, quotes):
+    """As score.py counts: real when half of the marked words are a quote; left out when only formulas or retellings make the half."""
+    words = {t for s, e in marked for t in range(s, e)}
+    real, other = set(), set()
+    for q in quotes:
+        (other if q["t"] == "K" or q["f"] == "m" else real).update(range(q["s"], q["e"] + 1))
+    if len(words & real) >= 0.5 * len(words):
+        return 1
+    return -1 if len(words & (real | other)) >= 0.5 * len(words) else 0
+
+
+def read_second(pairs):
+    X, y, group, quran, first, names, source = [], [], [], [], [], None, []
+    for pair in pairs:
+        labels, pool = pair.split("=")
+        by = quotes_of(labels)
+        for d in load(pool):
+            names = d["features"]
+            for f in d["f"]:
+                X.append(f["x"]); y.append(label_finding(f["segments"], by[d["id"]])); group.append(d["id"])
+                quran.append(int(f["kind"] == "QURAN")); first.append(f["p"]); source.append(labels)
+    return np.array(X, float), np.array(y), np.array(group), np.array(quran), np.array(first), names, np.array(source)
+
+
+def table(title, y, p, quran, w=None):
+    """Share of the marks that are real, and of the real ones that stay, over the bars. For looking; score.py decides."""
+    w = np.ones(len(y)) if w is None else w
+    for k, name in ((1, "Q"), (0, "H")):
+        m = (quran == k) & (y >= 0)
+        total, cells = max(1e-9, w[m & (y == 1)].sum()), []
+        for bar in (0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7):
+            kept = m & (p >= bar)
+            cells.append(f"{bar:.2f}: {w[kept & (y == 1)].sum() / total:.3f} P {w[kept & (y == 1)].sum() / max(1e-9, w[kept].sum()):.3f}")
+        print(f"{title:28}{name}  " + "  ".join(cells))
+
+
+def bars_of(text):
+    return {k: dict(zip(("certain", "accept", "check"), map(float, v.split(",")))) for k, v in (x.split(":") for x in text.split(";"))}
+
+
+def report(names, source, wanted):
+    return [n for n in dict.fromkeys(source) if not wanted or any(w in n for w in wanted)]
+
+
+def first(a):
+    X, y, group, where, names, source = read_first(a.full)
+    w, quran, use = quote_weights(where, group, y), X[:, names.index("isQuran")].astype(int), y >= 0
+    print("candidates:", collections.Counter(y.tolist()), "in", len(set(group)), "lectures")
+    fold = np.array([fold_of(i, a.folds) for i in group])
+    part = np.array([keep_part(i, a.part) for i in group])
+    model_of = lambda rows: fit(X[rows], y[rows], w[rows], quran[rows], names)
+    p = np.zeros(len(y))
+    for k in range(a.folds):
+        test = fold == k
+        if test.any():
+            p[test] = predict(model_of(~test & use & part), X[test], quran[test])
+    for n in report(names, source, a.report):
+        table(os.path.basename(n), *(v[source == n] for v in (y, p, quran, w)))
+    if a.save_oof:
+        out = collections.defaultdict(list)
+        for i, c, q in zip(group, where, p):
+            out[i].append({"p": float(q), "s": c["s"], "e": c["e"], "id": c["id"]})
+        json.dump(out, open(a.save_oof, "w"), ensure_ascii=False)
+    if a.out:
+        models = model_of(use & part)
+        json.dump({"features": names, "bars": bars_of(a.bars), "models": {"HADITH": stored(models[0]), "QURAN": stored(models[1])}}, open(a.out, "w"), separators=(",", ":"))
+        # the engine must compute the same numbers: a few rows with their probability, checked by v6.test.ts
+        rows = np.random.RandomState(0).choice(len(X), 40, replace=False)
+        check(a.out, "first", X[rows], quran[rows], predict(models, X[rows], quran[rows]))
+
+
+def second(a):
+    X, y, group, quran, p1, names, source = read_second(a.full)
+    print("findings:", collections.Counter(zip(quran.tolist(), y.tolist())), "in", len(set(group)), "lectures")
+    fold, use = np.array([fold_of(i, a.folds) for i in group]), (y >= 0) & np.array([keep_part(i, a.part) for i in group])
+    p = np.zeros(len(y))
+    for k in range(a.folds):
+        test = fold == k
+        if test.any():
+            p[test] = predict_second(fit_second(X[~test & use], y[~test & use], quran[~test & use]), X[test], quran[test])
+    for n in report(names, source, a.report):
+        m = source == n
+        table(os.path.basename(n) + " first", y[m], p1[m], quran[m]); table(os.path.basename(n) + " second", y[m], p[m], quran[m])
+    if a.save_oof:
+        out = collections.defaultdict(list)
+        for i, q in zip(group, p):
+            out[i].append(round(float(q), 5))
+        json.dump(out, open(a.save_oof, "w"))
+    if a.out:
+        model, whole = fit_second(X[use], y[use], quran[use]), json.load(open(a.out))
+        whole["second"] = {"features": names, "pool": {"QURAN": 0.03, "HADITH": 0.05}, "bars": bars_of(a.bars2),
+                           "models": {"HADITH": stored_second(model[0]), "QURAN": stored_second(model[1])}}
+        json.dump(whole, open(a.out, "w"), separators=(",", ":"))
+        rows = np.random.RandomState(0).choice(len(X), 40, replace=False)
+        check(a.out, "second", X[rows], quran[rows], predict_second(model, X[rows], quran[rows]))
+
+
+def check(out, stage, X, quran, p):
+    name = out.replace(".json", ".check.json")
+    old = json.load(open(name)) if stage == "second" and os.path.exists(name) else {}
+    old = old if isinstance(old, dict) else {}
+    old[stage] = [{"x": x.tolist(), "quran": int(k), "p": float(q)} for x, k, q in zip(X, quran, p)]
+    json.dump(old, open(name, "w"), separators=(",", ":"))
 
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("--out"); a.add_argument("--full", nargs="+", default=[]); a.add_argument("--verdicts", nargs="*", default=[])
-    a.add_argument("--save-oof"); a.add_argument("--bars", default="QURAN:0.5,0.2,0.08;HADITH:0.7,0.3,0.2"); a.add_argument("--folds", type=int, default=5)
+    a.add_argument("stage", choices=("first", "second")); a.add_argument("--full", nargs="+", required=True); a.add_argument("--out"); a.add_argument("--save-oof")
+    a.add_argument("--report", nargs="*"); a.add_argument("--part", type=float, default=1); a.add_argument("--folds", type=int, default=5)
+    a.add_argument("--bars", default="QURAN:0.5,0.4,0.12;HADITH:0.7,0.5,0.25"); a.add_argument("--bars2", default="QURAN:0.7,0.35,0.15;HADITH:0.75,0.4,0.2")
     a = a.parse_args()
-    X, y, group, where, names = read_pairs(a.full, True)
-    V, vy, vgroup, vwhere, _ = read_pairs(a.verdicts, False) if a.verdicts else (np.zeros((0, X.shape[1])), np.zeros(0, int), [], [], None)
-    w, vw = quote_weights(where, group, y), quote_weights(vwhere, vgroup, vy)
-    isq = names.index("isQuran")
-    quran, vquran = X[:, isq].astype(int), V[:, isq].astype(int)
-    use = y >= 0
-    print("fully labelled:", collections.Counter(y.tolist()), " judged:", collections.Counter(vy.tolist()))
-
-    def model_of(rows):
-        return fit(np.vstack([X[rows], V]), np.r_[y[rows], vy], np.r_[w[rows], vw], np.r_[quran[rows], vquran], names)
-
-    p = np.zeros(len(y))
-    for tr, te in GroupKFold(a.folds, shuffle=True, random_state=1).split(X, y, group):
-        p[te] = predict(model_of(tr[use[tr]]), X[te], quran[te])
-    for c, q in zip(where, p):
-        c["p"] = float(q)
-    bars = (0.03, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6)
-    for pair in a.full:
-        labels, cands = pair.split("=")
-        quotes = collections.defaultdict(list)
-        for q in json.load(open(labels)):
-            quotes[q["id"]].append(q)
-        ids = {d["id"] for d in load(cands)}
-        if len(a.full) > 1 and labels:   # the same candidate file may serve two label files
-            ids &= set(quotes) | (ids if "dev" in labels else set())
-        docs = collections.defaultdict(list)
-        for c, i in zip(where, group):
-            if i in ids:
-                docs[i].append(c)
-        for k in "QH":
-            table(labels.split("/")[-1][:15], docs, quotes, k, bars)
-    if a.save_oof:
-        out = collections.defaultdict(list)
-        for i, c in zip(group, where):
-            out[i].append({n: c[n] for n in ("s", "e", "type", "id", "ref", "p", "x")})
-        json.dump(out, open(a.save_oof, "w"), ensure_ascii=False)
-    if a.out:
-        models = model_of(np.flatnonzero(use))
-        bars = {k: dict(zip(("certain", "accept", "check"), map(float, v.split(",")))) for k, v in (x.split(":") for x in a.bars.split(";"))}
-        json.dump({"features": names, "bars": bars, "models": {"HADITH": stored(models[0]), "QURAN": stored(models[1])}}, open(a.out, "w"), separators=(",", ":"))
-        # the engine must compute the same numbers: a few rows with their probability, checked by v6.test.ts
-        rows = np.random.RandomState(0).choice(len(X), 40, replace=False)
-        json.dump([{"x": X[n].tolist(), "quran": int(quran[n]), "p": float(q)} for n, q in zip(rows, predict(models, X[rows], quran[rows]))],
-                  open(a.out.replace(".json", ".check.json"), "w"), separators=(",", ":"))
+    {"first": first, "second": second}[a.stage](a)
 
 
 if __name__ == "__main__":

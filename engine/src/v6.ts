@@ -1,6 +1,10 @@
 // Engine v6. It keeps everything engine v5 finds and adds a second, more tolerant search (v6-finder.ts), then judges
 // every candidate of both with one trained decision step (v6-model.ts) in place of v5's fixed thresholds.
 //
+// Engine v7 is the same class with `params.v7`: a wider search, a choice by marked words, its own decision model, and room
+// for a second decision step that judges each finding beside the findings around it (used only when models/v7 holds one).
+// Without `v7` every answer is exactly v6's.
+//
 // The findings have v5's shape, so the app, Laya, the captions and the exports work unchanged. New fields:
 //   probability  0..1, how sure the decision step is
 //   needsCheck   true for the doubtful ones, returned only by the profile "loose": show them as "please check"
@@ -29,7 +33,7 @@ const isWordForWordQuran = (c: { kind: Kind; x: Proposal }): boolean =>
   c.kind === "QURAN" && ((c.x.run >= 5 && c.x.runCost >= 25) || (c.x.run >= 4 && c.x.runCost >= 30));
 
 /** One quote: the best candidate, and those that explain the same words as well. */
-interface Group { top: Candidate; members: Candidate[] }
+export interface Group { top: Candidate; members: Candidate[] }
 
 /** What the decision step looks at, in the order of `featuresOf`. */
 export const FEATURES = [
@@ -41,6 +45,15 @@ export const FEATURES = [
   "elsewhere", "chain",
   "v5Pass", "v5Score", "v5Ratio", "v5SameUnit", "v5Coverage", "v5Run", "v5Content",
 ] as const;
+
+/** What the second stage looks at: the measurements of the finding's best candidate, then these, in the order of `aroundOf`. */
+export const AROUND = [
+  "first", "members", "marked", "segments", "round", "before", "after", "beforeGap", "afterGap", "sameText", "otherKindP", "lecture",
+] as const;
+export const SECOND_FEATURES = [...FEATURES, ...AROUND];
+
+/** A finding as the second stage sees it. */
+export interface Judged { group: Group; finding: Any; kind: Kind; round: number; first: number; features: number[] }
 
 const HADITH_WORDS = new Set("حديث الحديث بحديث لحديث حديثي وحديث احاديث روايه الروايه لفظ".split(" "));
 const SAID = new Set("قال يقول قول بقول لقول قوله بقوله لقوله وقال فقال ويقول كقول وقوله الرسول النبي نبينا".split(" "));
@@ -57,7 +70,8 @@ export class WahyEngineV6 extends Base {
     super(quran, hadiths, { ...params, v5Profile: "normal" }, adhkar, outside);
     this.withDoubtful = params.v5Profile === "loose";
     this.speech = new Speech();
-    this.finder = new Finder(this.unitList, this.speech);
+    this.v7 = Boolean(params.v7); // the v7 search and choice; without it everything is exactly v6
+    this.finder = new Finder(this.unitList, this.speech, this.v7);
     this.model = null;
   }
 
@@ -67,17 +81,56 @@ export class WahyEngineV6 extends Base {
     const words: string[] = tokens.map((t: Any) => t.norm);
     const all: Candidate[] = this.candidates(transcript, words);
     this.loadModel();
-    for (const c of all) {
-      c.p = this.model.probability(c.kind, c.features);
-      if (isWordForWordQuran(c)) c.p = Math.max(c.p, 0.95);
-      // no verse that v5 finds may be lost
-      if (c.kind === "QURAN" && c.v5?.ev.pass && c.v5.ev.t0.unit === c.unit) c.p = Math.max(c.p, this.model.bars.QURAN.accept);
+    for (const c of all) c.p = this.keepSure(c, this.model.probability(c.kind, c.features), this.model.firstBar);
+    if (this.model.hasSecond) {
+      const judged = this.pool(all, tokens, words);
+      for (const c of all) c.p = 0;
+      for (const j of judged) {
+        const p = this.model.second(j.kind, j.features);
+        for (const c of j.group.members) c.p = this.keepSure(c, p, this.model.bars.QURAN.accept);
+      }
     }
     return this.select(all, tokens, words);
   }
 
+  /** Word-for-word Quran is always taken, and no verse that v5 finds may be lost. */
+  keepSure(c: Candidate, p: number, accept: number): number {
+    if (isWordForWordQuran(c)) return Math.max(p, 0.95);
+    return c.kind === "QURAN" && c.v5?.ev.pass && c.v5.ev.t0.unit === c.unit ? Math.max(p, accept) : p;
+  }
+
   loadModel(): void {
-    this.model ??= new DecisionModel(FEATURES);
+    this.model ??= new DecisionModel(this.v7 ? "v7" : "v6", FEATURES, SECOND_FEATURES);
+  }
+
+  /** Every finding that may be real, for the second stage: select() at the low bars of the first stage, verses and hadiths
+   *  apart so that neither hides the other. A second round looks at the words again without the candidates of the first:
+   *  when a long wrong finding is refused, the short right one below it must still be there. */
+  pool(all: Candidate[], tokens: Any[], words: string[]): Judged[] {
+    const model = this.model, doubtful = this.withDoubtful, low = this.model.pool, out: Judged[] = [];
+    const at = (p: number) => ({ certain: p, accept: p, check: p });
+    this.model = { bars: { QURAN: at(low.QURAN), HADITH: at(low.HADITH) } };
+    this.withDoubtful = false;
+    try {
+      for (const kind of ["QURAN", "HADITH"] as const) {
+        let left = all.filter((c) => c.kind === kind && c.p >= low[kind]);
+        for (let round = 0; round < 2 && left.length; round++) {
+          this.found = [];
+          this.select(left, tokens, words);
+          const used = new Set<Candidate>();
+          for (const [group, finding] of this.found as [Group, Any][]) {
+            for (const c of group.members) used.add(c);
+            out.push({ group, finding, kind, round, first: group.top.p, features: [] });
+          }
+          left = left.filter((c) => !used.has(c));
+        }
+      }
+    } finally {
+      this.model = model; this.withDoubtful = doubtful; this.found = null;
+    }
+    const first = out.filter((j) => j.round === 0);
+    for (const j of out) j.features = [...j.group.top.features, ...aroundOf(j, first)];
+    return out;
   }
 
   /** Every place that may be a quote, from both searches, with its measurements. */
@@ -137,14 +190,16 @@ export class WahyEngineV6 extends Base {
 
   featuresOf(c: Candidate, words: string[], homes: number, best: number, other: number, around: { elsewhere: number; chain: number }): number[] {
     const { x, unit, s, e } = c, n = e - s + 1, quran = c.kind === "QURAN", m = Math.max(1, x.matched);
-    const near = [FAR, FAR, FAR, FAR];
+    let near = [0, 0, 0, 0];             // how near the last such word before the quote is: 11 = right before it, 0 = none
     for (let k = 1; k < FAR && s - k >= 0; k++) {
       const w = words[s - k];
-      if (HADITH_WORDS.has(w)) near[0] = Math.min(near[0], k);
-      if (w === "وسلم" || w === "والسلام") near[1] = Math.min(near[1], k);
-      if (SAID.has(w)) near[2] = Math.min(near[2], k);
-      if (QURAN_WORDS.has(w)) near[3] = Math.min(near[3], k);
+      if (HADITH_WORDS.has(w)) near[0] = Math.max(near[0], FAR - k);
+      if (w === "وسلم" || w === "والسلام") near[1] = Math.max(near[1], FAR - k);
+      if (SAID.has(w)) near[2] = Math.max(near[2], FAR - k);
+      if (QURAN_WORDS.has(w)) near[3] = Math.max(near[3], FAR - k);
     }
+    let cueNear = Math.max(...(quran ? near.slice(2) : near.slice(0, 2))) >= FAR - 3;
+    if (!this.v7) { near = near.map((d) => FAR - d); cueNear = Math.min(near[0], near[1]) <= 3; } // v6 was trained on distances
     const listed = (QuotationMatcherJS.prototype as Any)._hasCitationCue(words, s, quran ? "QURAN" : "HADITH", e + 1);
     const cue = quran ? Number(listed || this._qawlCue(words, s)) : Math.max(Number(listed), this._hadithCueStrength(words, s, e + 1));
     let verseAfter = 0, sourceAfter = 0;
@@ -160,8 +215,8 @@ export class WahyEngineV6 extends Base {
       x.exact / n, Number(x.run >= n - 1 && n >= 3), Math.min(homes, 30), best / Math.max(1, x.raw), other / Math.max(1, x.raw),
       Number(x.pairs[x.pairs.length - 1][1] === unit.normWords.length - 1),
       ...(quran ? this.asVerse(words, s, e) : [0, 0, 0, 0, 0]),
-      cue, ...near, Math.min(near[0], near[1]) <= 3 ? x.runCost : 0, verseAfter, sourceAfter,
-      !quran && x.matched <= 3 ? 0 : Math.min(60, around.elsewhere),   // see hold() in train.py
+      cue, ...near, cueNear ? x.runCost : 0, verseAfter, sourceAfter,
+      !quran && x.matched <= 3 ? 0 : Math.min(60, around.elsewhere),   // two words come back everywhere
       Math.min(60, around.chain),
       Number(Boolean(v?.pass)), v?.S ?? 0, v ? v.S / v.th.cand : 0, Number(t?.unit === unit), t?.coverage ?? 0, t?.exactRun ?? 0, t?.content ?? 0,
     ];
@@ -187,14 +242,43 @@ export class WahyEngineV6 extends Base {
 
   /** One finding per quote: the candidate that explains the most words, with the other texts that have the same words. */
   select(all: Candidate[], tokens: Any[], words: string[]): Any[] {
+    const marked = new Map<Candidate, Set<number>>();
+    const wordsOf = (c: Candidate): Set<number> => {
+      let w = marked.get(c);
+      if (!w) marked.set(c, (w = markedWords(c.x, this._free)));
+      return w;
+    };
+    // only marked words can be shared: a quote inside the explanation that interrupts a longer one is a finding of its own
+    const sameWords = (a: Candidate, b: Candidate): number => {
+      if (!this.v7) return shared(a, b);
+      if (a.e < b.s || b.e < a.s) return 0;
+      let [x, y] = [wordsOf(a), wordsOf(b)], both = 0;
+      if (x.size > y.size) [x, y] = [y, x];
+      for (const t of x) if (y.has(t)) both++;
+      return both / x.size;
+    };
     const bars = this.model.bars, chosen: Group[] = [];
+    if (this.v7) versesFirst(all, wordsOf, bars.HADITH.accept);
     const accepted = (c: Candidate) => c.p >= bars[c.kind].accept;
     const pool = all.filter((c) => c.p >= (this.withDoubtful ? bars[c.kind].check : bars[c.kind].accept));
     pool.sort((a, b) => Number(accepted(b)) - Number(accepted(a)) || (accepted(a) ? weight(b) - weight(a) : b.p - a.p));
     for (const c of pool) {
-      const rival = chosen.find((g) => g.top.kind === c.kind && shared(g.top, c) > 0.3);
+      const rival = chosen.find((g) => g.top.kind === c.kind && sameWords(g.top, c) > 0.3);
       if (!rival) { chosen.push({ top: c, members: [c] }); continue; }
-      if (shared(rival.top, c) >= 0.7 && c.x.raw >= 0.9 * rival.top.x.raw && c.e - c.s >= 0.7 * (rival.top.e - rival.top.s)) rival.members.push(c);
+      if (sameWords(rival.top, c) >= 0.7 && c.x.raw >= 0.9 * rival.top.x.raw && c.e - c.s >= 0.7 * (rival.top.e - rival.top.s)) rival.members.push(c);
+    }
+    // an accepted text that goes on where the chosen ones stop: what nothing marks yet is a finding too
+    // (not in pool(), where every text is judged whole)
+    for (const kind of this.v7 && !this.found ? ["QURAN", "HADITH"] as const : []) {
+      const done = new Set<number>();
+      for (const g of chosen) if (g.top.kind === kind) for (const t of wordsOf(g.top)) done.add(t);
+      for (const c of pool) {
+        if (c.kind !== kind || !accepted(c)) continue;
+        const tail = unmarkedTail(c, done);
+        if (!tail) continue;
+        chosen.push({ top: tail, members: [tail] });
+        for (const t of wordsOf(tail)) done.add(t);
+      }
     }
     chosen.sort((a, b) => a.top.s - b.top.s);
     this.settleVerses(chosen.filter((g) => g.top.kind === "QURAN"));
@@ -282,7 +366,9 @@ export class WahyEngineV6 extends Base {
       },
       chainedAyah: Boolean(c.v5?.chained),
     };
-    return this._trimParenthetical(d, tokens);
+    const done = this._trimParenthetical(d, tokens);
+    this.found?.push([g, done]);
+    return done;
   }
 
   private wordWeights(words: string[], type: number): Float32Array {
@@ -295,9 +381,79 @@ const last = (x: Proposal) => x.pairs[x.pairs.length - 1][0];
 const weight = (c: Candidate) => c.x.raw + (c.v5?.ev.pass && c.v5.ev.t0.unit === c.unit ? 2 : 0) - (c.unit.sourceType === "ADHKAR" ? 1 : 0);
 const bookRank = (c: Candidate) => c.unit.sourceType === "ADHKAR" ? 99 : BOOKS.includes(c.unit.bookKey) ? BOOKS.indexOf(c.unit.bookKey) : BOOKS.length;
 
+/** The finding beside the others of the lecture (`first`: those of the first round), in the order of AROUND. */
+function aroundOf(j: Judged, first: Judged[]): number[] {
+  const f = j.finding, sure = (o: Judged) => Math.log((o.first + 1e-4) / (1 - o.first + 1e-4));
+  let before = -8, after = -8, beforeGap = 60, afterGap = 60, sameText = -8, otherKind = -8, n = 0, sum = 0;
+  const units = new Set(j.group.members.map((c) => c.unit));
+  for (const o of first) {
+    if (o === j) continue;
+    if (Math.min(o.finding.tEnd, f.tEnd) > Math.max(o.finding.tStart, f.tStart)) {
+      if (o.kind !== j.kind) otherKind = Math.max(otherKind, sure(o));
+      continue;
+    }
+    n++; sum += o.first;
+    const a = f.tStart - o.finding.tEnd + 1, b = o.finding.tStart - f.tEnd + 1;   // 1 = directly beside
+    if (a > 0 && (a < beforeGap || (a === beforeGap && sure(o) > before))) { before = sure(o); beforeGap = a; }
+    if (b > 0 && (b < afterGap || (b === afterGap && sure(o) > after))) { after = sure(o); afterGap = b; }
+    if (o.kind === j.kind && units.has(o.group.top.unit)) sameText = Math.max(sameText, sure(o));
+  }
+  const marked = f.segments.reduce((m: number, [a, b]: number[]) => m + b - a, 0);
+  return [sure(j), Math.min(12, j.group.members.length), marked, f.segments.length, j.round, before, after, beforeGap, afterGap, sameText, otherKind, n ? sum / n : 0.4];
+}
+
 /** Shared words as a part of the shorter one. */
 function shared(a: { s: number; e: number }, b: { s: number; e: number }): number {
   return Math.max(0, Math.min(a.e, b.e) - Math.max(a.s, b.s) + 1) / Math.min(a.e - a.s + 1, b.e - b.s + 1);
+}
+
+/** The words a candidate marks: holes of three words or more (honorifics apart) are the sheikh's own words. */
+function markedWords(x: Proposal, free: ArrayLike<unknown> | null): Set<number> {
+  const out = new Set<number>();
+  let before = x.pairs[0][0];
+  for (const [t] of x.pairs) {
+    let hole = 0;
+    for (let k = before + 1; k < t; k++) if (!free?.[k]) hole++;
+    if (hole < 3) for (let k = before + 1; k < t; k++) out.add(k);
+    out.add(t); before = t;
+  }
+  return out;
+}
+
+/** Whole verses read one after the other are the Quran, also when a hadith tells of that reading (the opening of the
+ *  Fatiha stands in Abu Dawud 4001): where they explain nearly all words of an accepted hadith, they are the finding. */
+function versesFirst(all: Candidate[], wordsOf: (c: Candidate) => Set<number>, accept: number): void {
+  const whole = all.filter((c) => c.kind === "QURAN" && c.x.matched === c.unit.normWords.length && c.e - c.s < c.x.matched + 1);
+  const next = (c: Candidate) => whole.find((o) => o.unit.surah === c.unit.surah && o.unit.ayah === c.unit.ayah + 1 && o.s - c.e === 1);
+  for (const start of whole) {
+    const chain = [start];
+    for (let o = next(start); o; o = next(o)) chain.push(o);
+    if (chain.length < 2 || chain[chain.length - 1].e - start.s < 5) continue;
+    const said = new Set(chain.flatMap((c) => [...wordsOf(c)]));
+    const p = Math.max(0, ...all.filter((h) => h.kind === "HADITH" && h.p >= accept && h.s <= start.e && h.e >= start.s).map((h) => {
+      const own = [...wordsOf(h)];
+      return own.filter((t) => said.has(t)).length >= 0.8 * own.length ? h.p : 0;
+    }));
+    for (const c of chain) c.p = Math.max(c.p, p);
+  }
+}
+
+const TAIL = 4; // words
+
+/** The longest stretch of a candidate that is not marked yet, as a candidate of its own; null when it is short. */
+function unmarkedTail(c: Candidate, done: Set<number>): Candidate | null {
+  let best: [number, number][] = [], run: [number, number][] = [];
+  for (const p of c.x.pairs) {
+    if (done.has(p[0])) { run = []; continue; }
+    const before = run[run.length - 1];
+    let whole = !before || p[0] - before[0] <= 3;
+    if (before) for (let t = before[0] + 1; t < p[0]; t++) if (done.has(t)) whole = false;
+    if (whole) run.push(p); else run = [p];
+    if (run.length > best.length) best = run;
+  }
+  if (best.length < TAIL) return null;
+  const part = best.length / c.x.pairs.length;
+  return { ...c, s: best[0][0], e: best[best.length - 1][0], x: { ...c.x, pairs: best, raw: c.x.raw * part, matched: best.length } };
 }
 
 /** v5's strongest view of the same words as the same kind of text; the same unit is preferred. */

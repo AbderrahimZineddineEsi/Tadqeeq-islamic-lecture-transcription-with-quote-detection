@@ -46,13 +46,13 @@ export function detect(words: Word[], options: DetectOptions): Finding[] {
 /** "v5:loose" (the old app's engine choice) → { engine: "v5", profile: "loose" }. */
 export function parseEngineChoice(choice: string): { engine: EngineVersion; profile: EngineProfile } {
   const [engine, profile = "normal"] = choice.split(":");
-  if (!isEngine(engine)) throw new Error(`unknown engine "${engine}" (v3, v4, v5 or v6)`);
+  if (!isEngine(engine)) throw new Error(`unknown engine "${engine}" (v3, v4, v5, v6 or v7)`);
   if (profile !== "normal" && profile !== "loose") throw new Error(`unknown profile "${profile}" (normal or loose)`);
   return { engine, profile };
 }
 
 function isEngine(x: string): x is EngineVersion {
-  return x === "v3" || x === "v4" || x === "v5" || x === "v6";
+  return x === "v3" || x === "v4" || x === "v5" || x === "v6" || x === "v7";
 }
 
 /** The engine built for these options (cached per corpus object). The envelope builders and corpus search read its
@@ -63,8 +63,8 @@ export function matcherFor(options: DetectOptions): Matcher {
   if (!corpus || !Array.isArray(corpus.ayat) || !Array.isArray(corpus.hadiths)) {
     throw new Error("detect needs a corpus with ayat and hadiths arrays");
   }
-  if (!isEngine(engine)) throw new Error(`unknown engine "${engine}" (v3, v4, v5 or v6)`);
-  if (profile !== "normal" && !(["v5", "v6"].includes(engine) && profile === "loose")) {
+  if (!isEngine(engine)) throw new Error(`unknown engine "${engine}" (v3, v4, v5, v6 or v7)`);
+  if (profile !== "normal" && !(["v5", "v6", "v7"].includes(engine) && profile === "loose")) {
     throw new Error(`engine ${engine} has no profile "${profile}"`);
   }
   if (v5 !== undefined && engine !== "v5") throw new Error(`the v5 option is for engine v5, not ${engine}`);
@@ -81,8 +81,9 @@ export function matcherFor(options: DetectOptions): Matcher {
     cache.delete(key); // re-insert: the Map's order is the least recently used first
   } else {
     matcher = buildMatcher(corpus, engine, profile, qiraat, adhkar.map((x) => ({ ...x })), customQuotes, v5);
-    // v6 holds the word index of every text: one at a time
-    if (engine === "v6") for (const k of [...cache.keys()]) if (JSON.parse(k)[0] === "v6") cache.delete(k);
+    // v6 and v7 hold the word index of every text: one at a time
+    const large = (e: string) => e === "v6" || e === "v7";
+    if (large(engine)) for (const k of [...cache.keys()]) if (large(JSON.parse(k)[0])) cache.delete(k);
     if (cache.size >= MAX_MATCHERS_PER_CORPUS) cache.delete(cache.keys().next().value!);
   }
   cache.set(key, matcher);
@@ -99,7 +100,9 @@ function buildMatcher(
     const params = v5 === undefined ? { ...ENGINE_PARAMS, v5Profile: profile } : { ...ENGINE_PARAMS, v5Profile: profile, v5 };
     return new WahyEngineV5(corpus.ayat, corpus.hadiths, params, adhkar, outside);
   }
-  if (engine === "v6") return new WahyEngineV6(corpus.ayat, corpus.hadiths, { ...ENGINE_PARAMS, v5Profile: profile }, adhkar, outside);
+  if (engine === "v6" || engine === "v7") {
+    return new WahyEngineV6(corpus.ayat, corpus.hadiths, { ...ENGINE_PARAMS, v5Profile: profile, v7: engine === "v7" }, adhkar, outside);
+  }
   if (engine === "v4") return new WahyEngine(corpus.ayat, corpus.hadiths, ENGINE_PARAMS, adhkar, outside);
   return new QuotationMatcherJS(corpus.ayat, corpus.hadiths, { ...ENGINE_PARAMS, defaultQiraah: qiraat }, adhkar, outside);
 }

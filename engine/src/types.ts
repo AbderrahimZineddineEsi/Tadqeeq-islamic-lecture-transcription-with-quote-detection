@@ -49,7 +49,7 @@ export interface CustomQuote {
   t: string;
 }
 
-export type EngineVersion = "v3" | "v4" | "v5" | "v6";
+export type EngineVersion = "v3" | "v4" | "v5" | "v6" | "v7";
 export type EngineProfile = "normal" | "loose";
 /** "AUTO" (Hafs plus the ten Qira'at), or one reading such as "hafs", "warsh" or "qaloon". Only engine v3 reads it,
  *  and there it only relabels a Hafs finding's reading (the old app behaves the same). */
@@ -59,7 +59,7 @@ export interface DetectOptions {
   corpus: Corpus;
   /** default "v5" */
   engine?: EngineVersion;
-  /** default "normal"; "loose" exists for v5 and v6. v6 loose adds the doubtful findings, marked `needsCheck` */
+  /** default "normal"; "loose" exists for v5, v6 and v7. v6 and v7 loose add the doubtful findings, marked `needsCheck` */
   profile?: EngineProfile;
   /** default "AUTO" */
   qiraat?: Qiraah;
@@ -105,9 +105,9 @@ export interface Finding {
   endTime: number;
   qiraah: string;
   qiraahDisplay: string;
-  /** engine v6: 0..1, how sure it is */
+  /** engines v6 and v7: 0..1, how sure it is */
   probability?: number;
-  /** engine v6, profile loose: too doubtful to accept without a check */
+  /** engines v6 and v7, profile loose: too doubtful to accept without a check */
   needsCheck?: boolean;
   [extra: string]: unknown;
 }

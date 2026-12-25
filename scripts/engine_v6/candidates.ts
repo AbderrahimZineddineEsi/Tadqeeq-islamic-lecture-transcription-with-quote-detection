@@ -1,4 +1,4 @@
-// Writes every candidate of engine v6 with its measurements, one JSON line per lecture: the input of train.py.
+// Writes every candidate of engine v7 with its measurements, one JSON line per lecture: the input of train.py.
 //   node --max-old-space-size=3500 scripts/engine_v6/candidates.ts <corpus.json>[,<hadiths.json>] <lectures.jsonl> <out.jsonl> [part/parts]
 // A lecture line is {"id": ..., "r": [raw words], "w": [normalised words]}. Lectures already in <out> are skipped.
 import fs from "node:fs";
@@ -11,7 +11,7 @@ const [main, books] = corpusFile.split(",");
 const corpus = JSON.parse(fs.readFileSync(main, "utf8"));
 if (books) corpus.hadiths = JSON.parse(fs.readFileSync(books, "utf8")).hadiths;
 let t = Date.now();
-const engine = new WahyEngineV6(corpus.ayat, corpus.hadiths, { maxTranscriptGap: 10, maxVerseGap: 2 }, BUILTIN_ADHKAR_DATA as any);
+const engine = new WahyEngineV6(corpus.ayat, corpus.hadiths, { maxTranscriptGap: 10, maxVerseGap: 2, v7: true }, BUILTIN_ADHKAR_DATA as any);
 console.log("built in", Date.now() - t, "ms,", engine.unitList.length, "units");
 const read = (f: string) => fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const done = new Set(fs.existsSync(out) ? read(out).map((d) => d.id) : []);

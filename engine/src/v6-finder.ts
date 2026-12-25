@@ -20,7 +20,7 @@ export interface Proposal {
 }
 
 const WINDOW = 1600, OVERLAP = 200;      // tokens; a long lecture costs time, not memory
-const OPTIONS = { minRaw: 11, maxHits: 2500, minCluster: 8, perPlace: 10, gapOpen: 1.4, gapNext: 0.75, mismatch: 2.2, hole: 2.5, spokenHole: 4, bookHole: 0.5 };
+const OPTIONS = { minRaw: 11, maxHits: 2500, minCluster: 8, perPlace: 10, copies: 5, rareWord: 9, rareHomes: 12, gapOpen: 1.4, gapNext: 0.75, mismatch: 2.2, hole: 2.5, spokenHole: 4, bookHole: 0.5 };
 const BUCKETS = 1 << 22;
 
 /** One matched word pair of an alignment, with the hole before it. */
@@ -28,6 +28,9 @@ interface Step { t: number; j: number; gain: number; earned: number; exact: bool
 
 /** Where to compare: a unit, a stretch of speech, and how far apart the two run. */
 interface Place { unit: number; from: number; to: number; dMin: number; dMax: number }
+
+/** Neighbouring word pairs that point to the same place in the same text. mass = what its spoken words prove. */
+interface Cluster extends Place { d: number; last: number; mass: number }
 
 export class Finder {
   private words: string[] = [];
@@ -40,12 +43,16 @@ export class Finder {
   private bucketStart: Uint32Array; private bucket: Int32Array;
   private seenKey = new Float64Array(1 << 20).fill(-1); private seenCost = new Float32Array(1 << 20);
   private back = new Uint8Array(4e6); private row = new Float32Array(4000); private col = new Float32Array(4000);
+  private rareAt = new Map<number, number[]>();    // sound key id -> places of rare words in the Quran
   private verseAt = new Map<string, number[]>();   // three words of the Quran -> unit, word, unit, word, ...
 
+  private v7: boolean;
   private units: TextUnit[];
   private speech: Speech;
 
-  constructor(units: TextUnit[], speech: Speech) {
+  /** v7 = the wider search: copies of one hadith share a seat, rare words of verses, a second look beside a cluster. */
+  constructor(units: TextUnit[], speech: Speech, v7 = false) {
+    this.v7 = v7;
     this.units = units; this.speech = speech;
     const kept = units.map((u) => withoutHonorifics(u.normWords));
     const total = kept.reduce((n, k) => n + k.length, 0);
@@ -56,7 +63,12 @@ export class Finder {
       this.start[ui] = p;
       for (const j of kept[ui]) {
         const id = this.wordId(u.normWords[j]);
-        this.W[p] = id; this.K[p] = this.keyOf[id]; this.U[p] = ui; this.J[p] = j; p++;
+        this.W[p] = id; this.K[p] = this.keyOf[id]; this.U[p] = ui; this.J[p] = j;
+        if (this.v7 && u.sourceType === "QURAN" && this.cost[id] >= OPTIONS.rareWord) {
+          const at = this.rareAt.get(this.K[p]);
+          if (at) at.push(p); else this.rareAt.set(this.K[p], [p]);
+        }
+        p++;
       }
       if (u.sourceType === "QURAN") {
         for (let j = 0; j + 2 < u.normWords.length; j++) {
@@ -174,7 +186,6 @@ export class Finder {
     const span = 2 ** Math.ceil(Math.log2(H + 1));
     for (let i = 0; i < H; i++) order[i] = (hits[i * 4 + 1] * n + hits[i * 4 + 2]) * span + i;
     order.sort();
-    interface Cluster { unit: number; d: number; from: number; to: number; dMin: number; dMax: number; last: number; mass: number }
     const clusters: Cluster[] = [];
     let open: Cluster[] = [], unit = -1;
     const close = () => { for (const c of open) if (c.mass >= OPTIONS.minCluster) clusters.push(c); if (open.length) open = []; };
@@ -184,18 +195,44 @@ export class Finder {
       let c = open.find((x) => Math.abs(x.d - d) <= 10 && t - x.to <= 18);
       if (!c) open.push((c = { unit: u, d, from: t, to: e, dMin: d, dMax: d, last: -1, mass: 0 }));
       c.d = d; c.dMin = Math.min(c.dMin, d); c.dMax = Math.max(c.dMax, d);
-      for (let z = Math.max(c.last + 1, t); z <= e; z += Math.max(1, e - t)) c.mass += Math.min(9, costs[z]);
+      if (this.v7) {
+        if (t > c.last) c.mass += Math.min(9, costs[t]);
+        if (e > c.last) c.mass += Math.min(9, costs[e]);
+      } else for (let z = Math.max(c.last + 1, t); z <= e; z += Math.max(1, e - t)) c.mass += Math.min(9, costs[z]); // also counts a skipped word
       c.last = Math.max(c.last, e); c.to = Math.max(c.to, e);
     }
     close();
+    if (this.v7) for (const c of this.byRareWord(T, S, clusters)) clusters.push(c);
     // the strongest clusters of every place in speech; the Quran and the hadiths do not compete for the same seats
     clusters.sort((a, b) => b.mass - a.mass);
     const seats = [new Uint16Array(n), new Uint16Array(n)], out: Proposal[] = [];
+    const copies = new Map<number, number>();
     for (const c of clusters) {
+      // the same hadith stands in many books: its copies share one seat, or they would push every other text out
+      const words = (c.from * n + c.to) * 1024 + Math.min(1023, Math.round(c.mass * 4)), copy = this.v7 ? copies.get(words) ?? 0 : 0;
+      if (copy >= OPTIONS.copies) continue;
       const taken = seats[this.units[c.unit].sourceType === "QURAN" ? 0 : 1], full = OPTIONS.perPlace;
       if (taken[(c.from + c.to) >> 1] >= full && taken[c.from] >= full && taken[c.to] >= full) continue;
-      for (let t = c.from; t <= c.to; t++) taken[t]++;
+      copies.set(words, copy + 1);
+      if (!copy) for (let t = c.from; t <= c.to; t++) taken[t]++;
       out.push(...this.withRepeats(c, T, costs, keep));
+    }
+    return out;
+  }
+
+  /** A verse of which only one word was heard well enough to be looked up: a rare word that few verses have is reason
+   *  enough to compare them. The comparison itself still needs a second word. */
+  private byRareWord(T: number[], S: number[], clusters: Cluster[]): Cluster[] {
+    const known = new Set<number>(), n = T.length, out: Cluster[] = [];
+    for (const c of clusters) if (this.units[c.unit].sourceType === "QURAN") for (let t = c.from; t <= c.to; t++) known.add(c.unit * n + t);
+    for (let t = 0; t < n; t++) {
+      if (this.cost[T[t]] < OPTIONS.rareWord) continue;
+      const at = this.rareAt.get(S[t]);
+      if (!at || at.length > OPTIONS.rareHomes) continue;
+      for (const p of at) {
+        const unit = this.U[p], d = p - t;
+        if (!known.has(unit * n + t)) out.push({ unit, d, from: t, to: t, dMin: d, dMax: d, last: t, mass: 0 });
+      }
     }
     return out;
   }
@@ -204,6 +241,11 @@ export class Finder {
    *  the comparison left on either side are compared again by themselves. */
   private withRepeats(c: Place, T: number[], costs: Float32Array, keep: number[], lo = 0, hi = T.length - 1): Proposal[] {
     const found = this.align(c, T, costs, keep, lo, hi);
+    // The comparison looks at 14 words more on either side and keeps the best agreement only. When that lies beside the
+    // cluster (even one rare word, which proves nothing alone), the words of the cluster are compared by themselves.
+    if (this.v7 && c.to - c.from < 40 && !found.some((x) => x.pairs[0][0] <= keep[c.to] && last(x)[0] >= keep[c.from])) {
+      return [...found, ...this.align(c, T, costs, keep, Math.max(lo, c.from), Math.min(hi, c.to))];
+    }
     if (!found.length) return found;
     const from = keep.indexOf(Math.min(...found.map((x) => x.pairs[0][0]))), to = keep.indexOf(Math.max(...found.map((x) => last(x)[0])));
     if (from - c.from >= 3) found.push(...this.withRepeats({ ...c, to: from - 1 }, T, costs, keep, lo, from - 1));

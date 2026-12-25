@@ -13,9 +13,9 @@ from wahy.core.ai.laya_local import DEFAULT_CHECKPOINT, _answers_of, load_laya, 
 a = argparse.ArgumentParser()
 a.add_argument("findings"); a.add_argument("out"); a.add_argument("--limit", type=int, default=10**9)
 a.add_argument("--below", type=float, default=2, help="only findings the engine is less sure of than this")
-a = a.parse_args()
+a.add_argument("--checkpoint", default=DEFAULT_CHECKPOINT, help="a folder or a Hugging Face name"); a = a.parse_args()
 done = {json.loads(l)["id"] for l in open(a.out)} if os.path.exists(a.out) else set()
-model = load_laya(DEFAULT_CHECKPOINT, "auto")
+model = load_laya(a.checkpoint, "auto")
 print("device", model.device, flush=True)
 n, t = 0, time.time()
 with open(a.out, "a") as out:
