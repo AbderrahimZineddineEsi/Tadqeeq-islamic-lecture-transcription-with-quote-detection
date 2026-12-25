@@ -61,7 +61,7 @@ test("F-001: the rail's badges show the same counts as the screens", async ({ pa
 
   await page.goto(`/lectures/${id}`);
   await expect(page.getByTestId("rail-badge-lecture")).toHaveText(String(found.length));
-  await expect(page.getByRole("link", { name: /^View/ }).locator(".badge")).toHaveText(String(found.length));
+  await expect(page.getByTestId("count-all")).toHaveText(String(found.length));
   await expect(page.getByTestId("rail-badge-corpora")).toHaveText(String(adhkar));
   await expect(page.getByTestId("rail-badge-training")).toHaveText(String(training));
   await expect(page.getByTestId("rail-badge-requests")).toHaveText(String(requests));
@@ -524,7 +524,7 @@ test("F-061: a quote linked to another ayah through the search shows the new ref
   await dialog.locator('input[type="search"]').fill("الأحزاب: 71");
   await dialog.getByTestId("refsearch-results").getByRole("button", { name: "Link" }).first().click();
   await expect(insp.getByTestId("insp-ref")).toHaveText("الأحزاب: 71");
-  await page.getByRole("link", { name: /^View/ }).click();
+  await page.getByRole("link", { name: /^Read/ }).click();
   await expect(page.getByTestId("transcript").locator(".ref").filter({ hasText: "الأحزاب: 71" })).toHaveCount(1);
   await expect(page.getByTestId("transcript").locator(".ref").filter({ hasText: "الأحزاب: 70" })).toHaveCount(0);
   const srt = await (await request.get(`/api/lectures/${id}/export/srt`)).text();
@@ -544,7 +544,7 @@ test("F-062, F-067: the source's words replace a misheard verse with the old tim
   await page.getByRole("button", { name: `Use these ${n} words` }).click();
   await expect.poll(async () => (await findings(request, id)).find((f) => f.id === verse.id)?.["data" as keyof Finding]).toMatchObject({ snappedToCanonical: true });
   // the view shows the source's words in place of the misheard ones (spoken script), on the same timed words
-  await page.getByRole("link", { name: /^View/ }).click();
+  await page.getByRole("link", { name: /^Read/ }).click();
   await expect(page.getByTestId("transcript")).toContainText("أَحَدٌ");
   const snapped = await lectureWords(request, id);
   expect(snapped.map((w) => [w.start, w.end])).toEqual(words.map((w) => [w.start, w.end]));

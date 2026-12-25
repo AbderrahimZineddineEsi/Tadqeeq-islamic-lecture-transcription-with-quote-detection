@@ -57,7 +57,7 @@ test("a missed quote with two clicks shows in the transcript and the captions, a
   expect(captions.some((c: { wordStartIdx: number; type: string; displayText: string }) => c.wordStartIdx === a && c.type !== "normal" && c.displayText.includes("اختبار"))).toBe(true);
 
   // in the view: the words are a quote in the transcript, and the caption over the video shows it
-  await page.getByRole("link", { name: /^العرض/ }).click();
+  await page.getByRole("link", { name: /^القراءة/ }).click();
   const transcript = page.getByTestId("transcript");
   await expect(transcript.locator(`.f [data-i="${a}"]`)).toHaveCount(1);
   await expect(transcript.locator(`.f:has([data-i="${a}"]) .ref`)).toHaveText(/اختبار/);
@@ -84,6 +84,7 @@ test("the export tab downloads the server's SRT, and a bracket change reaches th
   expect(file.equals(server)).toBe(true);
 
   // F-071: verse brackets « » are saved, and the transcript uses them after a reload
+  await page.getByText("الأقواس والمراجع").click();
   await page.getByRole("combobox", { name: "أقواس الآيات" }).selectOption("« … »");
   await expect(page.getByTestId("export-preview")).toContainText("«");
   await page.goto(`/lectures/${id}`);

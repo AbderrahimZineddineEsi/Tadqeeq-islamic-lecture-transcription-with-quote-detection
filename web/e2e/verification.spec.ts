@@ -64,6 +64,7 @@ test("hiding \"ordinary speech\" turns those quotes into plain words in the tran
   const quotes = await transcript.locator(".f").count();
   const words = await transcript.locator(".w").count();
 
+  await page.getByRole("button", { name: /^Filter/ }).click();
   await page.getByRole("button", { name: "Ordinary speech" }).click(); // hide the false ones
   await expect(transcript.locator(".f")).toHaveCount(quotes - 1);
   await expect(transcript.locator(".w")).toHaveCount(words); // their words are still there
