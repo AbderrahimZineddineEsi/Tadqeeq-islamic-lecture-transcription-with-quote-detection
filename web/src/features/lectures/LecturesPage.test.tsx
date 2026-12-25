@@ -252,3 +252,12 @@ test("a tafrigh in the list opens its own page, not an empty lecture", async () 
   await waitFor(() => expect(calls.some((c) => c.path === "/api/study/7")).toBe(true));
   expect(calls.some((c) => c.path === "/api/lectures/7")).toBe(false);
 });
+
+test("Laya's check after a detection shows in the running list; a pass from the Verify tab does not", async () => {
+  const check = job({ id: "v1", kind: "verify", status: "running", params: { drop_rejected: true }, progress: { stage: "verify", percent: 40 } });
+  server({ lectures: [lecture()], jobs: [check, job({ id: "v2", kind: "verify", status: "running" })] });
+  renderApp("/");
+  const cards = await screen.findAllByTestId("job-verify");
+  expect(cards).toHaveLength(1);
+  expect(cards[0]).toHaveTextContent("40%");
+});

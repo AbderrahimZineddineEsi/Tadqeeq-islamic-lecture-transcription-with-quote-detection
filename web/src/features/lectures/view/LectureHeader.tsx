@@ -6,6 +6,7 @@ import { useToasts } from "../../../shell/toasts";
 import { formatDate } from "../format";
 import { useDeleteVersion, useRenameVersion, useSaveVersion, useVersions, type LectureDetail } from "../api";
 import { DetectAgain } from "./DetectAgain";
+import { LayaCheck } from "./LayaCheck";
 import type { ViewFinding } from "./model";
 import { clockText } from "./sync";
 
@@ -142,6 +143,7 @@ function VersionPicker({ lectureId, snapshot, versionId, onVersion }: { lectureI
         </button>
       )}
       {!open && <DetectAgain lectureId={lectureId} />}
+      {!open && <LayaCheck lectureId={lectureId} />}
     </div>
   );
 }

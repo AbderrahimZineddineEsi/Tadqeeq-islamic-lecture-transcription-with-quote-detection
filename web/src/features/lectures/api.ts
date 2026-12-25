@@ -49,6 +49,9 @@ export function useTranscriptionModels() {
   });
 }
 
+/** Laya's check that a detection starts by itself (a pass started on the Verify tab is not one). */
+export const isLayaCheck = (job: Job) => job.kind === "verify" && job.params?.drop_rejected === true;
+
 /** Recent jobs; polled every 2 s while one is unfinished, so a job started elsewhere shows up too. */
 export function useJobs() {
   return useQuery({

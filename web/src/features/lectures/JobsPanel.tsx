@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n, type MessageKey } from "../../shell/i18n";
-import { isUnfinished, useJobAction, useJobStream, useJobs, useLectures, type Job } from "./api";
+import { isLayaCheck, isUnfinished, useJobAction, useJobStream, useJobs, useLectures, type Job } from "./api";
 import { clockText } from "./view/sync";
 
 type TranscriptWarning = { kind: string; start_s: number; sample: string; repeats?: number | null };
@@ -9,6 +9,7 @@ type TranscriptWarning = { kind: string; start_s: number; sample: string; repeat
 const STAGES: Record<string, string[]> = {
   transcribe: ["download", "audio", "transcribe", "save"],
   detect: ["load", "detect", "save"],
+  verify: ["prepare", "verify"],
 };
 const SHOWN = ["transcribe", "detect"];
 
@@ -21,7 +22,7 @@ export function JobsPanel({ extra }: { extra: Job | null }) {
 
   const all = useMemo(() => [...(extra ? [extra] : []), ...(jobs.data ?? [])], [extra, jobs.data]);
   const unique = useMemo(
-    () => all.filter((j, i) => all.findIndex((x) => x.id === j.id) === i && SHOWN.includes(j.kind)),
+    () => all.filter((j, i) => all.findIndex((x) => x.id === j.id) === i && (SHOWN.includes(j.kind) || isLayaCheck(j))),
     [all],
   );
   // a finished job is shown only if it was seen running during this visit (old finished jobs stay out)
@@ -101,7 +102,9 @@ function Result({ job }: { job: Job }) {
   const text =
     job.kind === "transcribe"
       ? t("job.resultTranscribe", { model: String(result.model_used ?? ""), words: Number(result.word_count ?? 0) })
-      : t("job.resultDetect", { count: Number(result.count ?? result.findings ?? 0) });
+      : job.kind === "verify"
+        ? t("job.resultVerify", { count: Number(result.findings_verified ?? 0) })
+        : t("job.resultDetect", { count: Number(result.count ?? result.findings ?? 0) });
   return (
     <div className="flex flex-col gap-1 text-s text-ink-2">
       <span className="row">
