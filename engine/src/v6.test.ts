@@ -50,6 +50,8 @@ describe("introductions", () => {
     expect(marked("وعن ابن عباس قال قال رسول الله من لزم الاستغفار")).toBe("وعن ابن عباس قال قال رسول الله");
     expect(marked("قل هو الله احد")).toBe("");
     expect(marked("انما الاعمال بالنيات")).toBe("");
+    expect(marked("رواه ابو داود والترمذي وقال حديث حسن صحيح ثم ذكر")).toBe("رواه ابو داود والترمذي وقال حديث حسن صحيح");
+    expect(marked("وعن سهل بن سعد كنا نصلي")).toBe("وعن سهل بن سعد");
   });
 });
 
@@ -78,6 +80,11 @@ describe("the finder", () => {
     const text = `ولا تقتلوا النفس التي حرم الله الا بالحق ${filler(12)} ومن قتل مظلوما فقد جعلنا لوليه سلطانا`;
     const found = finder.propose(norms(text)).filter((x) => x.unit === 0).map((x) => [x.pairs[0][0], x.pairs.at(-1)![0]]);
     expect(found).toEqual(expect.arrayContaining([[0, 7], [20, 26]]));
+  });
+  it("finds a quote both times when it is said twice in a row", () => {
+    const quote = "كل بني آدم خطاء وخير الخطائين التوابون", found = finder.propose(norms(`${filler(12)} ${quote} يعني ${quote} ${filler(12)}`));
+    const at = found.filter((x) => x.unit === AYAT.length + 1 && x.matched === 7).map((x) => x.pairs[0][0]).sort((x, y) => x - y);
+    expect(at).toEqual([12, 20]);
   });
   it("keeps one long quote whole across two windows", () => {
     const quote = tokenizeText(HADITHS[3].matn).length;

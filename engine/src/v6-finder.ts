@@ -26,6 +26,9 @@ const BUCKETS = 1 << 22;
 /** One matched word pair of an alignment, with the hole before it. */
 interface Step { t: number; j: number; gain: number; earned: number; exact: boolean; content: boolean; gaps: number; mismatches: number; lost: number }
 
+/** Where to compare: a unit, a stretch of speech, and how far apart the two run. */
+interface Place { unit: number; from: number; to: number; dMin: number; dMax: number }
+
 export class Finder {
   private words: string[] = [];
   private ids = new Map<string, number>();
@@ -192,14 +195,25 @@ export class Finder {
       const taken = seats[this.units[c.unit].sourceType === "QURAN" ? 0 : 1], full = OPTIONS.perPlace;
       if (taken[(c.from + c.to) >> 1] >= full && taken[c.from] >= full && taken[c.to] >= full) continue;
       for (let t = c.from; t <= c.to; t++) taken[t]++;
-      out.push(...this.align(c, T, costs, keep));
+      out.push(...this.withRepeats(c, T, costs, keep));
     }
     return out;
   }
 
-  private align(c: { unit: number; from: number; to: number; dMin: number; dMax: number }, T: number[], costs: Float32Array, keep: number[]): Proposal[] {
+  /** One comparison follows the text once. A quote said twice in a row is one cluster, so the words of the cluster that
+   *  the comparison left on either side are compared again by themselves. */
+  private withRepeats(c: Place, T: number[], costs: Float32Array, keep: number[], lo = 0, hi = T.length - 1): Proposal[] {
+    const found = this.align(c, T, costs, keep, lo, hi);
+    if (!found.length) return found;
+    const from = keep.indexOf(Math.min(...found.map((x) => x.pairs[0][0]))), to = keep.indexOf(Math.max(...found.map((x) => last(x)[0])));
+    if (from - c.from >= 3) found.push(...this.withRepeats({ ...c, to: from - 1 }, T, costs, keep, lo, from - 1));
+    if (c.to - to >= 3) found.push(...this.withRepeats({ ...c, from: to + 1 }, T, costs, keep, to + 1, hi));
+    return found;
+  }
+
+  private align(c: Place, T: number[], costs: Float32Array, keep: number[], lo = 0, hi = T.length - 1): Proposal[] {
     const { W, back, row: H, col: F, cost } = this, O = OPTIONS;
-    const a = Math.max(0, c.from - 14), b = Math.min(T.length - 1, c.to + 14);
+    const a = Math.max(lo, c.from - 14), b = Math.min(hi, c.to + 14);
     const ja = Math.max(this.start[c.unit], a + c.dMin - 6), jb = Math.min(this.start[c.unit + 1] - 1, b + c.dMax + 6);
     const nt = b - a + 1, nj = jb - ja + 1, w = nj + 1;
     if (nj < 2 || w > H.length || (nt + 1) * w > back.length) return [];
