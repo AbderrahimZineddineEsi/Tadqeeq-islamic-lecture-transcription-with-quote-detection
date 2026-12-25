@@ -1,3 +1,4 @@
+import { useDetectionSettings } from "../corpora/api";
 import { ENGINES } from "../settings/engines";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -11,7 +12,9 @@ import { useRedetect } from "./api";
  *  it ends, the sentences and the estimate are read again. */
 export function Redetect({ lectureId, disabled, onBusy }: { lectureId: number; disabled: boolean; onBusy: (busy: boolean) => void }) {
   const { t } = useI18n();
-  const [engine, setEngine] = useState("v5");
+  const settings = useDetectionSettings();
+  const [chosen, setEngine] = useState<string | null>(null);
+  const engine = chosen ?? settings.data?.engine ?? "v5"; // the one chosen in Settings, until another is picked here
   const [confirm, setConfirm] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
   const start = useRedetect(lectureId);
