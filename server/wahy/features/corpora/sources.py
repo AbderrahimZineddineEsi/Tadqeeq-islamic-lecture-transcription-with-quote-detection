@@ -73,8 +73,8 @@ SOURCES: dict[str, dict[str, Any]] = {
     },
     MERGED: {
         "label": "Merged hadith books",
-        "description": "Open Hadith Data, the project's own corpus and HadeethEnc in one file, each text once "
-                       "per book, without the compilers' notes, with gradings by named scholars.",
+        "description": "Open Hadith Data, the project's own corpus and HadeethEnc in one file, each text "
+                       "once per book, without the compilers' notes, with gradings by named scholars.",
         "file": "v6/hadiths.json",   # made on this computer, inside data/; never downloaded or deleted here
     },
     "open_hadith_data": {

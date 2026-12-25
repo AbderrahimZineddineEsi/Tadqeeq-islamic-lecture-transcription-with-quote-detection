@@ -95,6 +95,11 @@ class UnitFull(BaseModel):
     matnEnd: int
 
 
+class Grade(BaseModel):
+    by: str = Field(description="the scholar or the book that gave it, as the source names them")
+    grade: str
+
+
 class UnitWords(BaseModel):
     """One corpus unit's words (F-050, F-062): its matn (an ayah's words), and for a hadith its whole text
     with the chain of narrators, where `matnStart..matnEnd` (end exclusive) is the matn."""
@@ -102,3 +107,4 @@ class UnitWords(BaseModel):
     ref: str
     words: list[str]
     full: UnitFull | None = None
+    grades: list[Grade] = Field([], description="by named scholars, copied from the hadith source")

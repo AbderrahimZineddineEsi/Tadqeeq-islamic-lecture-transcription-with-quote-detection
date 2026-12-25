@@ -38,6 +38,7 @@ from wahy.features.detection.schemas import (
     DetectionSettings,
     FindingOut,
     FindingsOut,
+    Grade,
     SearchHit,
     Suggestion,
     UnitWords,
@@ -47,6 +48,7 @@ from wahy.features.editing.models import CaptionEdits, EditOp
 from wahy.features.lectures.models import Word
 from wahy.features.lectures.service import LectureService
 from wahy.features.settings.store import SettingsStore
+from wahy.features.study.gradings import arabic_grade
 from wahy.features.verification.models import Verdict
 
 SETTINGS_KEY = "detection"
@@ -217,6 +219,8 @@ class DetectionService:
             return {}
         found = self.engine.units(ids, self.engine_options())
         return {
-            uid: UnitWords(ref=u.get("ref") or uid, words=u.get("words") or [], full=u.get("full"))
+            uid: UnitWords(ref=u.get("ref") or uid, words=u.get("words") or [], full=u.get("full"),
+                           grades=[Grade(by=g["by"], grade=arabic_grade(g["grade"]))
+                                   for g in u.get("grades") or []])
             for uid, u in found.items()
         }

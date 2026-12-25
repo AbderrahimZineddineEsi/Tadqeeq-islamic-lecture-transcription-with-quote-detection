@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useI18n, type MessageKey } from "../../../shell/i18n";
 import { useToasts } from "../../../shell/toasts";
 import { useExpand, useSetVerdict, type Verdict } from "../../verification/api";
+import { useUnits } from "../../editing/api";
 import { isClipped, type ViewFinding, type Word } from "./model";
 import { quoteText } from "./Player";
 
@@ -38,6 +39,8 @@ export function FindingCard({ f, words, lectureId, style, hasMedia, standard, re
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  const unitId = f.kind === "hadith" ? String(f.data.unitId ?? "") : "";
+  const grades = useUnits(unitId ? [unitId] : []).data?.[unitId]?.grades ?? [];
   const others = f.candidates.filter((c) => c !== f.ref);
   const toasts = useToasts();
   const setVerdict = useSetVerdict(lectureId);
@@ -64,6 +67,13 @@ export function FindingCard({ f, words, lectureId, style, hasMedia, standard, re
         {f.boundary && <span className="text-xs text-ink-3">{t(`boundary.${f.boundary}` as MessageKey)}</span>}
         {f.verifier && <span className="mono text-[11px] text-ink-3">{[f.verifier, f.model?.split("/").pop()].filter(Boolean).join(" · ")}</span>}
       </div>
+      {grades.length > 0 && (
+        <ul className="m-0 list-none p-0 text-s text-ink-2" aria-label={t("card.grades")} data-testid="grades">
+          {grades.slice(0, 3).map((g) => (
+            <li key={g.by}>{g.by}: <b>{g.grade}</b></li>
+          ))}
+        </ul>
+      )}
       {f.check && <div className="callout">{t("card.check")}</div>}
       {f.ambiguous && others.length > 0 && (
         <div className="text-s text-ink-2">{t("card.ambiguous", { n: f.candidates.length, list: others.join("، ") })}</div>

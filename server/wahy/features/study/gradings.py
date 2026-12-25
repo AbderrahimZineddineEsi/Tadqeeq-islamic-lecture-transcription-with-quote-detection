@@ -34,6 +34,12 @@ _TERMS = {"sahih": "صحيح", "hasan": "حسن", "da'if": "ضعيف", "maudu'":
 _SPELLINGS = (("in chain", "isnad"), ("li ghairih", "lighairih"), ("da if", "da'if"), ("da,if", "da'if"),
               ("daif", "da'if"), ("maudu (fabricated)", "maudu'"), ("mawdu' (fabricated)", "maudu'"),
               ("mawdu'", "maudu'"), ("da'if (weak)", "da'if"))
+# the spellings of the second source of gradings (data/v6/hadiths.json), whole wordings and then parts of them
+_WHOLE = {"sahih - agreed upon": "صحيح، متفق عليه", "sahih - bukhari and muslim": "صحيح، متفق عليه",
+          "sahih muslim": "في صحيح مسلم", "sahih bukhari": "في صحيح البخاري"}
+_PARTS = ((r"\bvery (da'if( isnad)?)", r"\1 jiddan"), (r"\b(isnaad|sanad)\b", "isnad"), (r"\blighairihi\b", "lighairih"),
+          (r"\bmawdu\b(?!')", "maudu'"), (r"\bmaqtu\b(?!')", "maqtu'"), (r"\bmuquf\b", "mauquf"),
+          (r"^(sahih|hasan) hadith$", r"\1"))
 _WEAK = re.compile("ضعيف|موضوع|منكر|شاذ|باطل|da'if|maudu|mawdu|munkar|shadh", re.I)
 
 
@@ -43,6 +49,14 @@ def arabic_grade(raw: str) -> str:
     for old, new in _SPELLINGS:
         text = text.replace(old, new)
     text = re.sub(r"\bmaudu(?!')", "maudu'", text)
+    if text in _WHOLE:
+        return _WHOLE[text]
+    numbered = re.fullmatch(r"(?:sahih bukhari \((\d+)\))?,? ?(?:sahih muslim \((\d+)\))?", text)
+    if text and numbered:
+        books = zip(SAHIHAYN.values(), numbered.groups(), strict=True)
+        return "في " + " و".join(f"{name} ({n})" for name, n in books if n)
+    for old, new in _PARTS[1:] + _PARTS[:1]:
+        text = re.sub(old, new, text)
     chain, other = "isnad" in text, "lighairih" in text
     words = [w for w in re.split(r"[\s,]+", text.replace("isnad", "").replace("lighairih", "")) if w]
     if not words or any(w not in _TERMS for w in words):
@@ -50,6 +64,8 @@ def arabic_grade(raw: str) -> str:
     out = " ".join(_TERMS[w] for w in dict.fromkeys(words))
     if out == "حسن صحيح" or not (chain or other):
         return out
+    if chain and out.endswith(" جدا"):
+        return f"{out.removesuffix(' جدا')} الإسناد جدا"
     return f"{out} الإسناد" if chain else f"{out} لغيره"
 
 

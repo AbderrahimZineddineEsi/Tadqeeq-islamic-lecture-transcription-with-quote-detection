@@ -2291,7 +2291,7 @@ export interface components {
             engine: string;
             /**
              * Laya
-             * @description Laya checks what the engine found, when it can (features/verification)
+             * @description Laya checks what the engine found, when it can
              * @default true
              */
             laya: boolean;
@@ -2642,6 +2642,16 @@ export interface components {
              * @default []
              */
             waiting: string[];
+        };
+        /** Grade */
+        Grade: {
+            /**
+             * By
+             * @description the scholar or the book that gave it, as the source names them
+             */
+            by: string;
+            /** Grade */
+            grade: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4494,6 +4504,12 @@ export interface components {
          */
         UnitWords: {
             full?: components["schemas"]["UnitFull"] | null;
+            /**
+             * Grades
+             * @description by named scholars, copied from the hadith source
+             * @default []
+             */
+            grades: components["schemas"]["Grade"][];
             /** Ref */
             ref: string;
             /** Words */

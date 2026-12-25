@@ -393,3 +393,14 @@ def test_the_real_worker_browses_the_small_corpus(tmp_path):
         assert engine.browse({"kind": "HADITH", "q": "بالنيات"})["total"] == 1
     finally:
         engine.close()
+
+
+@pytest.mark.parametrize(("printed", "arabic"), [
+    ("Isnaad Sahih", "صحيح الإسناد"), ("Very Daif", "ضعيف جدا"), ("Very Daif Isnaad", "ضعيف الإسناد جدا"),
+    ("Sahih - Agreed Upon", "صحيح، متفق عليه"), ("Sahih Muslim (1480)", "في صحيح مسلم (1480)"),
+    ("Sahih Bukhari (98) Sahih Muslim (884)", "في صحيح البخاري (98) وصحيح مسلم (884)"),
+    ("Sahih Matn", "Sahih Matn"), ("", ""), ("صحيح", "صحيح"),
+])
+def test_grade_words_are_translated_or_left_as_printed(printed, arabic):
+    from wahy.features.study.gradings import arabic_grade
+    assert arabic_grade(printed) == arabic

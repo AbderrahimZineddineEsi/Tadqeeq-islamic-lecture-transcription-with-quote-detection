@@ -93,12 +93,15 @@ const handlers: Record<string, (req: any) => unknown> = {
   captions: (req) => lectureCaptions(req),
   export: (req) => exportLecture(req),
   rule_boundary: ({ states }) => states.map(ruleBoundary),
+  // `grades` (only when the books have them): [{by: the scholar, grade}], copied from the source, never judged here
   units: ({ ids, options }) => {
     const units = matcherFor(withCorpus(options)).units;
     const out: Record<string, unknown> = {};
     for (const id of ids) {
       const u = units.get(id);
-      if (u) out[id] = { ref: u.displayRef, words: u.vocalizedWords ?? null, norms: u.normWords ?? null, full: referenceWords(u).full };
+      if (!u) continue;
+      const grades = gradesOf(id);
+      out[id] = { ref: u.displayRef, words: u.vocalizedWords ?? null, norms: u.normWords ?? null, full: referenceWords(u).full, ...(grades && { grades }) };
     }
     return out;
   },
@@ -107,6 +110,12 @@ const handlers: Record<string, (req: any) => unknown> = {
   tokenize_words: ({ words }) => words.map(norms),
   surah_names: () => SURAH_NAMES_AR,
 };
+
+let graded: Map<string, unknown> | null = null;
+function gradesOf(id: string): unknown {
+  graded ??= new Map(corpus.hadiths.filter((h: any) => h.grades?.length).map((h: any) => [h.id, h.grades]));
+  return graded.get(id);
+}
 
 function norms(text: string): string[] {
   return tokenizeText(text).map((t: { norm: string }) => t.norm);
