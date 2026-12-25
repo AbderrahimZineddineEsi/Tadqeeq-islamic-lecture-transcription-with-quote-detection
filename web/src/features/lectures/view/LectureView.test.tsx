@@ -31,6 +31,7 @@ function server() {
   });
 }
 
+const open = async (menu: string | RegExp) => userEvent.click(await screen.findByRole("button", { name: menu }));
 const quote = (kind: string) => screen.getByTestId("transcript").querySelector(`.f[data-kind="${kind}"]`);
 const word = (i: number) => screen.getByTestId("transcript").querySelector<HTMLElement>(`[data-i="${i}"]`)!;
 
@@ -43,7 +44,7 @@ test("the transcript shows each quote with its brackets and reference, and the c
   expect(quote("hadith")).toHaveClass("bad"); // a false finding is hatched
   expect(screen.getByTestId("count-quran")).toHaveTextContent("1");
   expect(screen.getByTestId("count-hadith")).toHaveTextContent("1");
-  expect(screen.getByRole("link", { name: /العرض/ })).toHaveTextContent("2");
+  expect(screen.getByRole("link", { name: /التحقق/ })).toHaveTextContent("1/2");
 });
 
 test("clicking a word moves the marker there and shows its caption", async () => {
@@ -80,17 +81,21 @@ test("filters: a hidden quote's words stay, as plain speech, in the transcript a
   server();
   renderApp("/lectures/1");
   await screen.findByTestId("transcript");
+  await open("العرض");
   expect(screen.getByTestId("count-captions")).toHaveTextContent("5");
+  await open(/^تصفية/);
   await userEvent.click(screen.getByRole("button", { name: "كلام عادي" }));
   expect(quote("hadith")).toBeNull();
   expect(screen.getByTestId("transcript")).toHaveTextContent("إنما الأعمال بالنيات");
+  await open("العرض");
   expect(screen.getByTestId("count-captions")).toHaveTextContent("3"); // the speech around it joins up
   await userEvent.click(word(11));
   expect(screen.getByTestId("caption")).not.toHaveTextContent("«");
 
-  await userEvent.click(screen.getByRole("button", { name: "أحاديث" }));
+  await userEvent.click(screen.getByRole("button", { name: /^أحاديث/ }));
   expect(quote("quran")).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "الكل" }));
+  await userEvent.click(screen.getByRole("button", { name: /^الكل/ }));
+  await open(/^تصفية/);
   await userEvent.selectOptions(screen.getByLabelText("عرض سريع"), "all");
   expect(quote("quran")).not.toBeNull();
   expect(quote("hadith")).not.toBeNull();
@@ -100,6 +105,7 @@ test("standard script shows a quote's source text; search marks matching words",
   server();
   renderApp("/lectures/1");
   await screen.findByTestId("transcript");
+  await open("العرض");
   await userEvent.click(screen.getByLabelText("بالرسم المعتمد"));
   expect(screen.getByTestId("transcript")).toHaveTextContent("﴿قُلْ هُوَ اللَّهُ أَحَدٌ﴾");
   await userEvent.type(screen.getByLabelText("ابحث في المحاضرة"), "قال");
@@ -125,6 +131,7 @@ test("a saved version shows its own findings, read only; the current ones can be
   const calls = server();
   renderApp("/lectures/1");
   await screen.findByTestId("transcript");
+  await open("النسخ");
   await screen.findByRole("option", { name: /before re-detect/ });
   await userEvent.selectOptions(screen.getByLabelText("النسخة"), "7");
   expect(await screen.findByText(/تعرض نسخة محفوظة «before re-detect \(v4\)»/)).toBeInTheDocument();
@@ -133,6 +140,7 @@ test("a saved version shows its own findings, read only; the current ones can be
   await userEvent.click(screen.getByRole("button", { name: "العودة إلى الحالية" }));
   await waitFor(() => expect(quote("hadith")).not.toBeNull());
 
+  await open("النسخ");
   await userEvent.click(screen.getByRole("button", { name: "حفظ نسخة" }));
   await userEvent.type(screen.getByLabelText("اسم النسخة"), "mine{Enter}");
   await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/versions"))).toBeDefined());
@@ -146,6 +154,7 @@ test("layout: text only hides the player", async () => {
   server();
   renderApp("/lectures/1");
   await screen.findByTestId("transcript");
+  await open("العرض");
   await userEvent.click(screen.getByRole("button", { name: "النص فقط" }));
   expect(document.querySelector(".stage")).toHaveAttribute("data-layout", "text");
   expect(window.localStorage.getItem("wahy.view.layout")).toBe("text");
@@ -200,6 +209,7 @@ test("detecting again asks a second click, then runs the engine of the settings 
     if (call.path === "/api/jobs") return json([]);
   });
   renderApp("/lectures/1");
+  await open("النسخ");
   const button = await screen.findByRole("button", { name: "إعادة كشف الاقتباسات (v4)" });
   await userEvent.click(button);
   expect(calls.some((c) => c.path.endsWith("/detect"))).toBe(false);

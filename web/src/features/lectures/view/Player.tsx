@@ -1,4 +1,5 @@
 import type { Caption } from "@wahy/engine/captions";
+import type { MouseEvent } from "react";
 import { useI18n, type MessageKey } from "../../../shell/i18n";
 import { useClock } from "./clock";
 import type { ViewFinding, Word } from "./model";
@@ -54,8 +55,34 @@ export function Player(props: Props) {
           </label>
         </div>
       )}
+      <QuoteMap {...props} />
       <NowCard {...props} />
     </aside>
+  );
+}
+
+/** Where the quotes stand in the lecture: one mark each, at its time, in the colour of its kind. A click goes to the
+ *  nearest one. The text beside it holds the same quotes as buttons, so this picture is hidden from screen readers. */
+function QuoteMap({ controls, shown, words }: Props) {
+  const { t, dir } = useI18n();
+  const { clock } = controls;
+  const duration = useClock(clock, (s) => s.duration);
+  const at = useClock(clock, (s) => (s.duration ? Math.round((s.t / s.duration) * 500) / 5 : 0));
+  if (!shown.length || !duration) return null;
+  const time = (f: ViewFinding) => words[f.start]?.start ?? 0;
+  const go = (e: MouseEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const part = dir === "rtl" ? (box.right - e.clientX) / box.width : (e.clientX - box.left) / box.width;
+    const near = shown.reduce((a, b) => (Math.abs(time(b) - part * duration) < Math.abs(time(a) - part * duration) ? b : a));
+    controls.seek(time(near) + 0.001);
+  };
+  return (
+    <div className="qmap" aria-hidden="true" title={t("player.map")} onClick={go} data-testid="quote-map">
+      {shown.map((f) => (
+        <i key={f.key} className={`${f.kind}${f.check ? " check" : ""}`} style={{ insetInlineStart: `${(time(f) / duration) * 100}%` }} />
+      ))}
+      <b style={{ insetInlineStart: `${at}%` }} />
+    </div>
   );
 }
 

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useI18n, type MessageKey } from "../../../shell/i18n";
+import { Menu } from "../../../shell/Menu";
 import { useToasts } from "../../../shell/toasts";
 import { formatDate } from "../format";
 import { useDeleteVersion, useRenameVersion, useSaveVersion, useVersions, type LectureDetail } from "../api";
 import { DetectAgain } from "./DetectAgain";
 import type { ViewFinding } from "./model";
+import { clockText } from "./sync";
 
 export const TABS = ["view", "edit", "verify", "tafrigh", "export"] as const;
 export type Tab = (typeof TABS)[number];
@@ -23,14 +25,16 @@ type Props = {
  *  version picker (F-028). */
 export function LectureHeader({ lecture, findings, snapshot, versionId, onVersion }: Props) {
   const { t } = useI18n();
+  const duration = lecture.duration_s || (lecture.words.length ? lecture.words[lecture.words.length - 1].end : 0);
   const checked = findings?.filter((f) => f.verdict !== "none").length ?? 0;
-  const badge: Partial<Record<Tab, string>> = findings ? { view: String(findings.length), verify: `${checked}/${findings.length}` } : {};
+  const badge: Partial<Record<Tab, string>> = findings ? { verify: `${checked}/${findings.length}` } : {};
   return (
     <div className="lechead">
       <div className="lechead-top">
         <h1>{lecture.title}</h1>
-        <VersionPicker lectureId={lecture.id} snapshot={snapshot} versionId={versionId} onVersion={onVersion} />
+        <p className="lecmeta">{t("lecture.meta", { time: clockText(duration), n: lecture.words.length.toLocaleString("en") })}</p>
       </div>
+      <div className="lechead-bar">
       <nav className="tabs" aria-label={t("tab.label")}>
         {TABS.map((tab) => (
           <NavLink key={tab} to={tab === "view" ? `/lectures/${lecture.id}` : `/lectures/${lecture.id}/${tab}`} end>
@@ -39,6 +43,10 @@ export function LectureHeader({ lecture, findings, snapshot, versionId, onVersio
           </NavLink>
         ))}
       </nav>
+      <Menu label={t("lecture.more")} testid="versions">
+        <VersionPicker lectureId={lecture.id} snapshot={snapshot} versionId={versionId} onVersion={onVersion} />
+      </Menu>
+      </div>
     </div>
   );
 }
@@ -66,14 +74,14 @@ function VersionPicker({ lectureId, snapshot, versionId, onVersion }: { lectureI
     };
     return (
       <form
-        className="row versions"
+        className="field versions"
         onSubmit={(e) => {
           e.preventDefault();
           commit();
         }}
       >
         <input
-          className="input h-8 w-56"
+          className="input"
           aria-label={t("version.name")}
           autoFocus
           value={naming.name}
@@ -91,21 +99,20 @@ function VersionPicker({ lectureId, snapshot, versionId, onVersion }: { lectureI
   }
 
   return (
-    <div className="row versions">
-      {!open && <DetectAgain lectureId={lectureId} />}
+    <div className="field versions">
       <label className="label" htmlFor="version-select">
         {t("version.label")}
       </label>
       <select
         id="version-select"
-        className="input h-8 w-auto max-w-72"
+        className="input"
         value={versionId ?? ""}
         onChange={(e) => onVersion(e.target.value ? Number(e.target.value) : null)}
       >
         <option value="">{t("version.current")}</option>
         {list.map((v) => (
           <option key={v.id} value={v.id}>
-            {v.name} · {formatDate(v.created_at, lang)}
+            {v.name} ({formatDate(v.created_at, lang)})
           </option>
         ))}
       </select>
@@ -134,6 +141,7 @@ function VersionPicker({ lectureId, snapshot, versionId, onVersion }: { lectureI
           {t("version.save")}
         </button>
       )}
+      {!open && <DetectAgain lectureId={lectureId} />}
     </div>
   );
 }

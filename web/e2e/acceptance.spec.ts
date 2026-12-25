@@ -131,6 +131,7 @@ test("F-011, F-044, F-028: v5:loose found again equals the golden findings; a v4
 
   await page.goto(`/lectures/${id}`);
   const again = page.getByTestId("detect-again");
+  await page.getByTestId("versions").click();
   await expect(again).toHaveText("Detect the quotes again (v5:loose)");
   await again.click();
   await again.click(); // the second click confirms
@@ -141,6 +142,7 @@ test("F-011, F-044, F-028: v5:loose found again equals the golden findings; a v4
 
   await setDetection(request, { engine: "v4" });
   await page.reload();
+  await page.getByTestId("versions").click();
   await expect(again).toHaveText("Detect the quotes again (v4)");
   await again.click();
   await again.click();
@@ -174,8 +176,7 @@ test("F-018: an imported .vtt file gives words with the file's timings", async (
   await english(page);
   const vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nبسم الله الرحمن الرحيم\n\n00:00:05.500 --> 00:00:08.000\nقل هو الله أحد\n";
   await page.goto("/lectures");
-  await page.getByRole("button", { name: /Text file/ }).click();
-  await page.locator("#text-file").setInputFiles({ name: "test.vtt", mimeType: "text/vtt", buffer: Buffer.from(vtt) });
+  await page.getByTestId("any-file").setInputFiles({ name: "test.vtt", mimeType: "text/vtt", buffer: Buffer.from(vtt) });
   await page.getByRole("button", { name: "Create the lecture" }).click();
   await expect(page.getByTestId("job-detect")).toHaveAttribute("data-status", "done", { timeout: 60_000 });
   await page.getByTestId("job-detect").getByRole("link", { name: "Open the lecture" }).click();

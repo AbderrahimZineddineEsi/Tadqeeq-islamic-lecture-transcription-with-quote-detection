@@ -25,6 +25,8 @@ export type ViewFinding = {
   ref: string;
   candidates: string[];
   ambiguous: boolean;
+  /** the engine is not sure enough to state it, and nobody has judged it yet: "please check" */
+  check: boolean;
   verdict: VerdictKey;
   boundary: BoundaryKey | null;
   verifier: string | null;
@@ -54,6 +56,7 @@ function fromEngine(data: EngineFinding, key: string, id: number | null, verdict
     ref: data.displayRef || data.reference || "",
     candidates: Array.isArray(data.candidateRefs) ? data.candidateRefs : [],
     ambiguous: Boolean(data.isAmbiguous || data.confidenceBand === "AMBIGUOUS"),
+    check: data.needsCheck === true && !(verdict?.verifier === "human" && verdict.verdict !== "NOT_SURE"),
     verdict: verdict ? (VERDICT[verdict.verdict] ?? "none") : "none",
     boundary: verdict?.boundary ? (BOUNDARY[verdict.boundary] ?? null) : null,
     verifier: verdict?.verifier ?? null,
@@ -78,7 +81,8 @@ export function fromSnapshot(data: EngineFinding, i: number, verdict?: FindingRo
 
 // ---- filters (F-035, F-036, F-037) ---------------------------------------------------------------------------
 
-export type Filter = { kind: "all" | Kind; show: Record<VerdictKey, boolean>; clipped: boolean };
+/** `kind`: one kind of quote, all of them, or the ones that need a check. */
+export type Filter = { kind: "all" | "check" | Kind; show: Record<VerdictKey, boolean>; clipped: boolean };
 
 export const ALL_VERDICTS: Record<VerdictKey, boolean> = { ok: true, unsure: true, bad: true, none: true };
 export const PRESETS = {
@@ -95,7 +99,7 @@ export const isClipped = (f: ViewFinding) => (f.boundary === "missStart" || f.bo
 
 /** Whether a finding is shown as a quote. A hidden one keeps its words: they show as ordinary speech. */
 export function isShown(f: ViewFinding, filter: Filter): boolean {
-  if (filter.kind !== "all" && f.kind !== filter.kind) return false;
+  if (filter.kind === "check" ? !f.check : filter.kind !== "all" && f.kind !== filter.kind) return false;
   if (!filter.show[f.verdict]) return false;
   return !filter.clipped || isClipped(f);
 }
@@ -109,7 +113,7 @@ export function presetOf(show: Record<VerdictKey, boolean>): PresetKey | null {
 
 export function counts(words: readonly Word[], findings: readonly ViewFinding[]) {
   const by = (k: Kind) => findings.filter((f) => f.kind === k).length;
-  return { words: words.length, quran: by("quran"), hadith: by("hadith"), dhikr: by("dhikr"), clipped: findings.filter(isClipped).length };
+  return { words: words.length, all: findings.length, check: findings.filter((f) => f.check).length, quran: by("quran"), hadith: by("hadith"), dhikr: by("dhikr"), clipped: findings.filter(isClipped).length };
 }
 
 // ---- the transcript ------------------------------------------------------------------------------------------

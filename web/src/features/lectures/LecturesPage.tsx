@@ -9,11 +9,11 @@ export function LecturesPage() {
   const { t } = useI18n();
   const [started, setStarted] = useState<Job | null>(null);
   return (
-    <>
-      <h1 className="text-xl font-semibold">{t("lectures.title")}</h1>
+    <div className="home">
+      <h1>{t("lectures.ask")}</h1>
       <NewLecturePanel onStarted={setStarted} />
       <JobsPanel extra={started} />
       <SavedLectures />
-    </>
+    </div>
   );
 }

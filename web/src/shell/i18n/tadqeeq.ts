@@ -4,7 +4,6 @@ import type { Lang } from "./index";
 /** The product's own words (docs/editions.md): plain wording where the studio talks about training data. Any key not listed here reads as in the studio. */
 export const tadqeeq: Record<Lang, Partial<Record<MessageKey, string>>> = {
   ar: {
-    "lectures.source.sampleHint": "جرّب التطبيق في ثوانٍ",
     "lectures.sampleText": "محاضرة قصيرة فيها آيات وأحاديث وأذكار. جرّبها لترى كيف تُكتشف الاقتباسات.",
     "verify.approveConfirm": "اضغط للتأكيد: تُعتمد كل الأحكام كأنها منك",
     "verify.approved": "اعتُمد {n} حكما",
@@ -15,7 +14,6 @@ export const tadqeeq: Record<Lang, Partial<Record<MessageKey, string>>> = {
     "delete.done.ordinary_speech": "حُذف الاقتباس وعُلّم «كلاما عاديا»",
   },
   en: {
-    "lectures.source.sampleHint": "Try the app in seconds",
     "lectures.sampleText": "A short lecture with verses, hadith and adhkar. Try it to see how quotes are found.",
     "verify.approveConfirm": "Click to confirm: marks every verdict as checked by you",
     "verify.approved": "{n} verdicts approved",

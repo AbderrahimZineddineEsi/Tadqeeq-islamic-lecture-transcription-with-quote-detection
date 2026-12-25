@@ -64,6 +64,7 @@ export function FindingCard({ f, words, lectureId, style, hasMedia, standard, re
         {f.boundary && <span className="text-xs text-ink-3">{t(`boundary.${f.boundary}` as MessageKey)}</span>}
         {f.verifier && <span className="mono text-[11px] text-ink-3">{[f.verifier, f.model].filter(Boolean).join(" · ")}</span>}
       </div>
+      {f.check && <div className="callout">{t("card.check")}</div>}
       {f.ambiguous && others.length > 0 && (
         <div className="text-s text-ink-2">{t("card.ambiguous", { n: f.candidates.length, list: others.join("، ") })}</div>
       )}

@@ -30,11 +30,18 @@ describe("findings from the server", () => {
 
   test("counts by kind, and the clipped ones", () => {
     const clipped = fromRow(row({ id: 3, verdict: { verdict: "CORRECT", boundary: "MISSING_END", verifier: "laya" } }));
-    expect(counts(sampleWords, [verse, hadith, clipped])).toEqual({ words: 14, quran: 2, hadith: 1, dhikr: 0, clipped: 1 });
+    expect(counts(sampleWords, [verse, hadith, clipped])).toEqual({ words: 14, all: 3, check: 0, quran: 2, hadith: 1, dhikr: 0, clipped: 1 });
   });
 });
 
 describe("filters", () => {
+  test("the ones to check: not sure by the engine, until a person judges them", () => {
+    const doubtful = (verdict?: object) => fromRow(row({ data: { ...row({}).data, needsCheck: true }, ...(verdict ? { verdict } : {}) } as never));
+    expect(isShown(verse, { ...DEFAULT_FILTER, kind: "check" })).toBe(false);
+    expect(isShown(doubtful(), { ...DEFAULT_FILTER, kind: "check" })).toBe(true);
+    expect(doubtful({ verdict: "CORRECT", boundary: "COMPLETE", verifier: "laya" }).check).toBe(true);
+    expect(doubtful({ verdict: "CORRECT", boundary: "COMPLETE", verifier: "human" }).check).toBe(false);
+  });
   test("by kind", () => {
     expect(isShown(verse, { ...DEFAULT_FILTER, kind: "hadith" })).toBe(false);
     expect(isShown(hadith, { ...DEFAULT_FILTER, kind: "hadith" })).toBe(true);

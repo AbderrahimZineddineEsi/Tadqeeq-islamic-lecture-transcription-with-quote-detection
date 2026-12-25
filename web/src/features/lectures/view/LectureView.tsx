@@ -3,6 +3,7 @@ import { lectureCaptions } from "@wahy/engine/export";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useI18n, type MessageKey } from "../../../shell/i18n";
+import { Menu } from "../../../shell/Menu";
 import { useStoredState } from "../../../shell/storage";
 import { useToasts } from "../../../shell/toasts";
 import { useAttachMedia, useEditWord, type LectureDetail } from "../api";
@@ -20,7 +21,6 @@ import {
   presetOf,
   searchHits,
   type Filter,
-  type Kind,
   type PresetKey,
   type Script,
   type VerdictKey,
@@ -28,12 +28,12 @@ import {
 } from "./model";
 import { Player } from "./Player";
 import { usePlayer } from "./player";
-import { clockText, progress, startTimes } from "./sync";
+import { progress, startTimes } from "./sync";
 import { Transcript, useTranscriptMarks } from "./Transcript";
 
 const LAYOUTS = ["beside", "text", "video"] as const;
 type Layout = (typeof LAYOUTS)[number];
-const KINDS: ("all" | Kind)[] = ["all", "quran", "hadith", "dhikr"];
+const KINDS: Filter["kind"][] = ["all", "quran", "hadith", "dhikr", "check"];
 const VERDICTS: VerdictKey[] = ["ok", "unsure", "bad", "none"];
 
 type Props = { lecture: LectureDetail; findings: readonly ViewFinding[]; readOnly: boolean };
@@ -153,103 +153,79 @@ export function LectureView({ lecture, findings, readOnly }: Props) {
 
   return (
     <>
-      <div className="kpis" data-testid="kpis">
-        <span>
-          <b>{total.words}</b>
-          {t("kpi.words")}
-        </span>
-        <span>
-          <b data-testid="count-quran">{total.quran}</b>
-          {t("kpi.quran")}
-        </span>
-        <span>
-          <b data-testid="count-hadith">{total.hadith}</b>
-          {t("kpi.hadith")}
-        </span>
-        <span>
-          <b data-testid="count-dhikr">{total.dhikr}</b>
-          {t("kpi.dhikr")}
-        </span>
-        <span>
-          <b data-testid="count-captions">{captions.length}</b>
-          {t("kpi.captions")}
-        </span>
-        <span>
-          <b>{clockText(duration)}</b>
-          {t("kpi.duration")}
-        </span>
-      </div>
-
       <div className="viewbar">
-        <div className="viewbar-row">
-          <div className="row gap-1">
-            <input
-              className="input w-64 max-[720px]:w-full"
-              type="search"
-              placeholder={t("view.search")}
-              aria-label={t("view.search")}
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                hitIndex.current = -1;
+        <div className="tally" role="group" aria-label={t("kind.label")}>
+          {KINDS.filter((k) => k !== "check" || total.check > 0).map((k) => (
+            <button
+              key={k}
+              className={k}
+              aria-pressed={filter.kind === k}
+              onClick={() => {
+                setFilter({ ...filter, kind: k });
+                setCard(null);
               }}
-              onKeyDown={(e) => e.key === "Enter" && nextHit()}
-            />
-            {deferredQuery.trim() && (
-              <button className="btn small ghost" title={t("view.nextHit")} onClick={nextHit} data-testid="hits">
-                {t("view.hits", { n: hits.length })}
-              </button>
-            )}
-          </div>
-          <div className="seg" role="group" aria-label={t("kind.label")}>
-            {KINDS.map((k) => (
-              <button
-                key={k}
-                aria-pressed={filter.kind === k}
-                onClick={() => {
-                  setFilter({ ...filter, kind: k });
-                  setCard(null);
-                }}
-              >
-                {t(`kind.${k}` as MessageKey)}
-              </button>
-            ))}
-          </div>
-          <span className="flex-1" />
-          <div className="seg" role="group" aria-label={t("layout.label")}>
-            {LAYOUTS.map((l) => (
-              <button key={l} aria-pressed={layout === l} onClick={() => setLayout(l)}>
-                {t(`layout.${l}` as MessageKey)}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="viewbar-row quiet">
-          <div className="row gap-1.5" role="group" aria-label={t("verdict.label")}>
-            {VERDICTS.map((v) => (
-              <button key={v} className="chip" aria-pressed={filter.show[v]} style={{ color: `var(--wahy-${v})` }} onClick={() => setVerdict(v)}>
-                <span className="dot" />
-                <span className="text-ink-2">{t(`verdict.${v}` as MessageKey)}</span>
-              </button>
-            ))}
-            <select
-              className="input h-7 w-auto text-s"
-              aria-label={t("preset.label")}
-              value={preset ?? ""}
-              onChange={(e) => e.target.value && setFilter({ ...filter, show: PRESETS[e.target.value as PresetKey] })}
             >
-              {preset === null && <option value="">{t("preset.label")}</option>}
+              {t(`kind.${k}` as MessageKey)} <b data-testid={`count-${k}`}>{total[k]}</b>
+            </button>
+          ))}
+        </div>
+        <span className="flex-1" />
+        <div className="search">
+          <input
+            className="input"
+            type="search"
+            placeholder={t("view.search")}
+            aria-label={t("view.search")}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              hitIndex.current = -1;
+            }}
+            onKeyDown={(e) => e.key === "Enter" && nextHit()}
+          />
+          {deferredQuery.trim() && (
+            <button className="btn small ghost" title={t("view.nextHit")} onClick={nextHit} data-testid="hits">
+              {t("view.hits", { n: hits.length })}
+            </button>
+          )}
+        </div>
+        <Menu label={t("view.filter")} count={VERDICTS.filter((v) => !filter.show[v]).length + Number(filter.clipped)}>
+          <div className="field" role="group" aria-label={t("verdict.label")}>
+            <span className="label">{t("view.filterHelp")}</span>
+            {VERDICTS.map((v) => (
+              <button key={v} className="tick" aria-pressed={filter.show[v]} style={{ color: `var(--wahy-${v})` }} onClick={() => setVerdict(v)}>
+                <span className="dot" />
+                <span>{t(`verdict.${v}` as MessageKey)}</span>
+              </button>
+            ))}
+          </div>
+          <label className="field">
+            <span className="label">{t("preset.label")}</span>
+            <select className="input" aria-label={t("preset.label")} value={preset ?? ""} onChange={(e) => e.target.value && setFilter({ ...filter, show: PRESETS[e.target.value as PresetKey] })}>
+              {preset === null && <option value="">{t("preset.custom")}</option>}
               {(Object.keys(PRESETS) as PresetKey[]).map((p) => (
                 <option key={p} value={p}>
                   {t(`preset.${p}` as MessageKey)}
                 </option>
               ))}
             </select>
-            <button className={`chip${filter.clipped ? " on" : ""}`} aria-pressed={filter.clipped ? "true" : undefined} onClick={() => setFilter({ ...filter, clipped: !filter.clipped })}>
-              {t("filter.clipped")} <span className="mono">{total.clipped}</span>
-            </button>
+          </label>
+          <label className="switch">
+            <input type="checkbox" checked={filter.clipped} onChange={() => setFilter({ ...filter, clipped: !filter.clipped })} />
+            {t("filter.clipped")} <span className="mono">{total.clipped}</span>
+          </label>
+        </Menu>
+        <Menu label={t("view.show")}>
+          <div className="field" role="group" aria-label={t("layout.label")}>
+            <span className="label">{t("layout.label")}</span>
+            <div className="seg wide">
+              {LAYOUTS.map((l) => (
+                <button key={l} aria-pressed={layout === l} onClick={() => setLayout(l)}>
+                  {t(`layout.${l}` as MessageKey)}
+                </button>
+              ))}
+            </div>
           </div>
-          <span className="flex-1" />
           <label className="switch">
             <input type="checkbox" checked={script === "standard"} onChange={(e) => setScript(e.target.checked ? "standard" : "spoken")} />
             {t("view.script")}
@@ -258,7 +234,10 @@ export function LectureView({ lecture, findings, readOnly }: Props) {
             <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked ? "on" : "off")} />
             {t("view.follow")}
           </label>
-        </div>
+          <p className="menu-note">
+            {t("view.captions")} <b data-testid="count-captions">{captions.length}</b>
+          </p>
+        </Menu>
       </div>
 
       <div className="stage" data-layout={layout}>

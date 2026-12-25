@@ -11,9 +11,8 @@ const SRT = `1
 
 test("an .srt file becomes a lecture with findings; it can be renamed and deleted", async ({ page }) => {
   await page.goto("/lectures");
-  await page.getByRole("button", { name: /ملف نصي/ }).click();
-  await page.locator("#text-file").setInputFiles({ name: "khutba.srt", mimeType: "text/plain", buffer: Buffer.from(SRT) });
-  await page.getByLabel("العنوان · اختياري").fill("خطبة اختبار");
+  await page.getByTestId("any-file").setInputFiles({ name: "khutba.srt", mimeType: "text/plain", buffer: Buffer.from(SRT) });
+  await page.getByLabel("العنوان", { exact: true }).fill("خطبة اختبار");
   await page.getByRole("button", { name: "إنشاء المحاضرة" }).click();
 
   // the saved list shows it, and the detection job reaches done
@@ -29,10 +28,12 @@ test("an .srt file becomes a lecture with findings; it can be renamed and delete
 
   // rename, then delete: the list shows exactly what is left
   await page.getByRole("navigation", { name: "التنقل" }).getByRole("link", { name: "المحاضرات", exact: true }).click();
+  await row.getByRole("button", { name: "خيارات المحاضرة" }).click();
   await row.getByRole("button", { name: "إعادة تسمية" }).click();
   await page.getByLabel("العنوان الجديد").fill("خطبة معاد تسميتها");
   await page.getByLabel("العنوان الجديد").press("Enter");
   await expect(page.getByTestId("lecture-row").filter({ hasText: "خطبة معاد تسميتها" })).toBeVisible();
+  await page.getByTestId("lecture-row").filter({ hasText: "خطبة معاد تسميتها" }).getByRole("button", { name: "خيارات المحاضرة" }).click();
   await page.getByTestId("lecture-row").filter({ hasText: "خطبة معاد تسميتها" }).getByRole("button", { name: "حذف" }).click();
   await page.getByRole("button", { name: "تأكيد الحذف" }).click();
   await expect(page.getByTestId("lecture-row").filter({ hasText: "خطبة معاد تسميتها" })).toHaveCount(0);

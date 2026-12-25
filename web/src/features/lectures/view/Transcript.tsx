@@ -87,7 +87,7 @@ const ParagraphView = memo(function ParagraphView({ p, words, brackets, split, s
         const lastQuote = parts.map((r) => r.gap).lastIndexOf(false);
         return (
           <span key={`q${f.start}`}>
-            <span className={`f ${f.kind}${f.verdict === "bad" ? " bad" : ""}`} data-f={f.key} data-kind={f.kind} data-verdict={f.verdict}>
+            <span className={`f ${f.kind}${f.verdict === "bad" ? " bad" : ""}${f.check ? " check" : ""}`} data-f={f.key} data-kind={f.kind} data-verdict={f.verdict}>
               {parts.map((run, r) => (
                 <span key={r} className={run.gap ? "gap" : undefined} data-gap={run.gap ? "" : undefined}>
                   {r > 0 ? " " : ""}
@@ -120,10 +120,11 @@ const ParagraphView = memo(function ParagraphView({ p, words, brackets, split, s
                   {!run.gap && <span className="br">{close}</span>}
                 </span>
               ))}
-              <button type="button" className="ref" data-ref={f.key} aria-label={f.ref}>
-                <span className={`vd ${f.verdict}`} />
-                {showRef[f.kind] && f.ref}
-                {showRef[f.kind] && f.ambiguous ? " ·؟" : ""}
+              <button type="button" className={`ref ${f.kind}`} data-ref={f.key} aria-label={f.ref}>
+                {f.verdict !== "none" && <span className={`vd ${f.verdict}`} />}
+                {showRef[f.kind] && <span>{f.ref}</span>}
+                {showRef[f.kind] && f.ambiguous && <span>؟</span>}
+                {f.check && <em>{t("view.check")}</em>}
               </button>
             </span>{" "}
           </span>

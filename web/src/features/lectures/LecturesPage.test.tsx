@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Job, Lecture } from "./api";
+import { sourceOf } from "./NewLecturePanel";
 import { fakeServer, json, renderApp, type Call } from "../../test/render";
 
 const now = "2026-11-06T10:00:00";
@@ -72,8 +73,8 @@ test("pasting text creates the lecture and starts detection, whose stages show",
     }
   });
   renderApp("/lectures");
-  await userEvent.type(await screen.findByLabelText("العنوان · اختياري"), "موعظة");
-  await userEvent.type(screen.getByLabelText("النص"), "بسم الله الرحمن الرحيم");
+  await userEvent.type(await screen.findByLabelText("رابط المحاضرة أو نصها"), "بسم الله الرحمن الرحيم");
+  await userEvent.type(screen.getByLabelText("العنوان"), "موعظة"); // asked once there is something to name
   await userEvent.click(screen.getByRole("button", { name: "إنشاء المحاضرة" }));
 
   expect(await screen.findByText("تم إنشاء المحاضرة «موعظة»")).toBeInTheDocument();
@@ -109,8 +110,7 @@ test("a YouTube link sends the chosen model, shows the stages with a percentage,
     }
   });
   renderApp("/lectures");
-  await userEvent.click(await screen.findByRole("button", { name: /رابط يوتيوب/ }));
-  await userEvent.type(screen.getByLabelText("رابط يوتيوب", { selector: "input" }), "https://youtu.be/abc");
+  await userEvent.type(await screen.findByLabelText("رابط المحاضرة أو نصها"), "https://youtu.be/abc");
   await waitFor(() => expect(screen.getByLabelText("نموذج التفريغ الصوتي")).toHaveValue("groq"));
   await userEvent.selectOptions(screen.getByLabelText("نموذج التفريغ الصوتي"), "local-small");
   await userEvent.click(screen.getByRole("button", { name: "بدء التفريغ" }));
@@ -145,10 +145,10 @@ test("a text file is uploaded as a form", async () => {
     if (call.path === "/api/lectures/1/detect") return json({ job: job() }, 202);
   });
   renderApp("/lectures");
-  await userEvent.click(await screen.findByRole("button", { name: /ملف نصي/ }));
   const file = new File(["WEBVTT\n\n00:00.000 --> 00:02.000\nبسم الله"], "a.vtt", { type: "text/vtt" });
-  await userEvent.upload(document.querySelector<HTMLInputElement>("#text-file")!, file);
-  expect(screen.getByText("الملف المختار: a.vtt")).toBeInTheDocument();
+  await userEvent.upload(await screen.findByTestId("any-file"), file);
+  expect(screen.getByTestId("given-file")).toHaveTextContent("a.vtt");
+  expect(screen.queryByLabelText("نموذج التفريغ الصوتي")).toBeNull(); // a text file needs no transcription
   await userEvent.click(screen.getByRole("button", { name: "إنشاء المحاضرة" }));
   await waitFor(() => expect(calls.some((c) => c.path === "/api/lectures/1/detect")).toBe(true));
   // (jsdom cannot read a FormData body back; the Playwright test sends a real file to the real server)
@@ -162,8 +162,7 @@ test("the sample lecture is created in one click", async () => {
     if (call.path === "/api/lectures/1/detect") return json({ job: job() }, 202);
   });
   renderApp("/lectures");
-  await userEvent.click(await screen.findByRole("button", { name: /المحاضرة التجريبية/ }));
-  await userEvent.click(screen.getByRole("button", { name: "فتح المحاضرة التجريبية" }));
+  await userEvent.click(await screen.findByRole("button", { name: "المحاضرة التجريبية" }));
   await waitFor(() => expect(calls.some((c) => c.path === "/api/lectures/1/detect")).toBe(true));
 });
 
@@ -191,6 +190,8 @@ test("saved lectures can be searched, renamed and deleted, and all of them can b
   expect(screen.getAllByTestId("lecture-row")).toHaveLength(1);
   await userEvent.clear(screen.getByLabelText("بحث"));
 
+  const options = (row: HTMLElement) => userEvent.click(within(row).getByRole("button", { name: "خيارات المحاضرة" }));
+  await options(screen.getAllByTestId("lecture-row")[0]);
   await userEvent.click(within(screen.getAllByTestId("lecture-row")[0]).getByRole("button", { name: "إعادة تسمية" }));
   const box = screen.getByLabelText("العنوان الجديد");
   await userEvent.clear(box);
@@ -200,11 +201,13 @@ test("saved lectures can be searched, renamed and deleted, and all of them can b
 
   // deleting needs a second click
   const second = () => screen.getAllByTestId("lecture-row")[1];
+  await options(second());
   await userEvent.click(within(second()).getByRole("button", { name: "حذف" }));
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
   await userEvent.click(within(second()).getByRole("button", { name: "تأكيد الحذف" }));
   await waitFor(() => expect(screen.getAllByTestId("lecture-row")).toHaveLength(1));
 
+  await userEvent.click(screen.getByRole("button", { name: "خيارات القائمة" }));
   await userEvent.click(screen.getByRole("button", { name: "حذف الكل" }));
   await userEvent.click(screen.getByRole("button", { name: "تأكيد: حذف كل المحاضرات" }));
   expect(await screen.findByText("لا توجد محاضرات بعد. أنشئ واحدة من الأعلى.")).toBeInTheDocument();
@@ -224,6 +227,16 @@ test("the last opened lecture opens at startup, and a deleted one falls back to 
 
   window.localStorage.setItem("wahy.last-lecture", "9");
   renderApp("/");
-  expect(await screen.findByRole("heading", { name: "محاضرة جديدة" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "أي محاضرة ندقق؟" })).toBeInTheDocument();
   expect(window.localStorage.getItem("wahy.last-lecture")).toBeNull();
+});
+
+test("what was given is recognised: a link, a text, a text file, a recording", () => {
+  const file = (name: string) => new File([""], name);
+  expect(sourceOf("https://www.youtube.com/watch?v=abc", null)).toBe("youtube");
+  expect(sourceOf("  youtu.be/abc ", null)).toBe("youtube");
+  expect(sourceOf("قال الله تعالى https://youtu.be/abc", null)).toBe("paste");
+  expect(sourceOf("   ", null)).toBeNull();
+  expect(sourceOf("", file("درس.SRT"))).toBe("file");
+  expect(sourceOf("", file("درس.m4a"))).toBe("upload");
 });

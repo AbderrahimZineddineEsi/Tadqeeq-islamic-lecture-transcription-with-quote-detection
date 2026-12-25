@@ -6,7 +6,7 @@ import { fakeServer, healthy, renderApp } from "./test/render";
 test("opens on the lectures place, in Arabic and right to left", async () => {
   fakeServer();
   renderApp("/");
-  expect(await screen.findByRole("heading", { name: "المحاضرات" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "أي محاضرة ندقق؟" })).toBeInTheDocument();
   expect(document.documentElement).toHaveAttribute("dir", "rtl");
   expect(document.documentElement).toHaveAttribute("lang", "ar");
   expect(await screen.findByText("الخادم متصل")).toBeInTheDocument(); // the studio's research places follow the health answer

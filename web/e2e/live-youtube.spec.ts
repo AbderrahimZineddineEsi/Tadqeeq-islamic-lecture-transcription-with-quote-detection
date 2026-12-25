@@ -7,8 +7,7 @@ const LINK = process.env.WAHY_E2E_LINK ?? "https://www.youtube.com/watch?v=Y9n3O
 
 test("a pasted YouTube link ends with a transcript and findings", async ({ page }) => {
   await page.goto("/lectures");
-  await page.getByRole("button", { name: /رابط يوتيوب/ }).click();
-  await page.getByLabel("رابط يوتيوب", { exact: true }).fill(LINK);
+  await page.getByLabel("رابط المحاضرة أو نصها").fill(LINK);
   await page.getByRole("button", { name: "بدء التفريغ" }).click();
 
   const transcribe = page.getByTestId("job-transcribe");
