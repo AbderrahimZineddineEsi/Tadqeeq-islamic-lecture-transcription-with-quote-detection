@@ -12,6 +12,9 @@
 """
 import argparse, collections, json, re
 import pyarrow.parquet as pq
+import os, sys
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from clean_matn import clean
 
 # their gradings in this source are 95 to 97% identical to al-Albani's, so they are probably copies under another name
 NOT_USED = {"Ahmad Muhammad Shakir", "Muhammad Muhyi Al-Din Abdul Hamid", "Muhammad Fouad Abd al-Baqi", "Abu Ghuddah"}
@@ -120,8 +123,9 @@ def main():
             if named:
                 h["grades"] = [{"by": NAMES.get(g["grader"], g["grader"]), "grade": g["grade"]} for g in named] + [g for g in h.get("grades", []) if "HadeethEnc" in g["by"]]
                 graded[b] += 1
-    summary = {"texts": len(rows), "books": collections.Counter(h["book"] for h in rows), "added": added, "already_there": same, "graded": graded}
-    json.dump({"summary": summary, "replaced_ids": old, "hadiths": rows}, open(a.out, "w"), ensure_ascii=False)
+    rows, cleaned = clean(rows)   # the compilers' notes out of the matn
+    summary = {"cleaned": cleaned, "count": len(rows), "by_book": collections.Counter(h["book"] for h in rows), "added": added, "already_there": same, "graded": graded}
+    json.dump({"summary": summary, "hadiths": rows, "replaced_ids": old}, open(a.out, "w"), ensure_ascii=False)
     print(json.dumps(summary, ensure_ascii=False, indent=1))
 
 

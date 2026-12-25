@@ -500,7 +500,7 @@ import { SURAH_NAMES_AR, SURAH_NAME_TO_NUM, computeTokenIoU } from "./shared.js"
 
         for (const h of hadithData) {
           // a corpus that ships its own isnad/matn split (Open Hadith Data) is used as-is; otherwise guess the cut
-          const matn = h.matn ? expandHonorificLigatures(h.matn) : (h.book === "Builtin" ? h.t : stripIsnad(h.t));
+          const matn = h.matn ? expandHonorificLigatures(h.matn) : (h.book === "Builtin" ? h.t : stripIsnad(h.body || h.t));   // body: t without the compiler's notes
           const toks = tokenizeText(matn);
           if (toks.length < 2) continue;
           const unit = {

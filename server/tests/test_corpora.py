@@ -198,6 +198,20 @@ def test_a_failed_download_is_a_failed_job_with_the_reason(api):
     assert job["status"] == "failed" and "HTTP 403" in job["error"]
 
 
+def test_the_merged_books_are_used_when_they_are_there(api):
+    corpora = api.app.state.corpora
+    assert "merged" not in {s["id"] for s in api.get("/api/corpora/sources").json()}
+    file = corpora.sources.output_path("merged")
+    file.parent.mkdir(parents=True)
+    file.write_text('{"summary": {"count": 1, "by_book": {"Bukhari": 1}}, "hadiths": [], "replaced_ids": {}}')
+    row = {s["id"]: s for s in api.get("/api/corpora/sources").json()}["merged"]
+    assert (row["active"], row["status"], row["count"], row["builtin"]) == (True, "ready", 1, True)
+    assert corpora.sources.hadiths_path(corpora.active_source()) == file
+    assert api.delete("/api/corpora/sources/merged").status_code == 404 and file.exists()       # not ours to delete
+    api.put("/api/corpora/active-hadith-source", json={"source_id": "wahy_default"})             # a choice is kept
+    assert corpora.active_source() == "wahy_default"
+
+
 def test_unknown_and_built_in_sources_cannot_be_prepared(api):
     assert api.post("/api/corpora/sources/nope/prepare").status_code == 404
     assert api.post("/api/corpora/sources/wahy_default/prepare").status_code == 404

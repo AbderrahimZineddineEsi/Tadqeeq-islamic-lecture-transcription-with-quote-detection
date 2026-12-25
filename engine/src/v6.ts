@@ -311,6 +311,7 @@ export class WahyEngineV6 extends Base {
     for (const g of chosen) {
       if (!g.members.length || embedded.has(g)) continue;
       const d = this.finding(g, tokens, words);
+      if (this.v7 && g.top.kind === "HADITH" && words.slice(d.tStart, d.tEnd).every((w) => BASMALA.has(w))) continue;   // it opens many letters in the books
       const verse = (inside.get(g) ?? []).map((q) => this.finding(q, tokens, words));
       if (verse.length && d.segments.length === 1) {
         d.embeddedQuran = verse.map((q: Any) => ({
@@ -376,6 +377,7 @@ export class WahyEngineV6 extends Base {
   }
 }
 
+const BASMALA = new Set(["بسم", "الله", "الرحمن", "الرحيم"]);
 const first = (x: Proposal) => x.pairs[0][0];
 const last = (x: Proposal) => x.pairs[x.pairs.length - 1][0];
 const weight = (c: Candidate) => c.x.raw + (c.v5?.ev.pass && c.v5.ev.t0.unit === c.unit ? 2 : 0) - (c.unit.sourceType === "ADHKAR" ? 1 : 0);

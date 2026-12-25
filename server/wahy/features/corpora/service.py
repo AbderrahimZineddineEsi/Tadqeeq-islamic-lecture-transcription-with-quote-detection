@@ -38,7 +38,7 @@ from wahy.features.corpora.schemas import (
     QuoteOut,
     SourceOut,
 )
-from wahy.features.corpora.sources import BUILTIN, AlreadyPreparing, SourceStore, UnknownSource
+from wahy.features.corpora.sources import BUILTIN, MERGED, AlreadyPreparing, SourceStore, UnknownSource
 from wahy.features.settings.store import SettingsStore
 
 BUILTIN_ADHKAR: list[dict[str, str]] = json.loads(
@@ -87,8 +87,9 @@ class CorporaService:
     # ---- hadith sources ------------------------------------------------------------------------------------
 
     def active_source(self) -> str:
-        """The hadith source in use. A source whose prepared file is gone counts as the built-in one."""
-        chosen = self.store.get(SOURCE_KEY, BUILTIN)
+        """The hadith source in use: the chosen one, or else the merged books. A source whose file is gone
+        counts as the built-in one."""
+        chosen = self.store.get(SOURCE_KEY, MERGED)
         return chosen if self.sources.is_ready(chosen) else BUILTIN
 
     def list_sources(self) -> list[SourceOut]:
@@ -124,7 +125,7 @@ class CorporaService:
         was_active = self.active_source() == source_id
         self.sources.delete(source_id, keep_download=keep_download)
         if was_active:
-            self.activate(BUILTIN)
+            self.activate(MERGED if self.sources.is_ready(MERGED) else BUILTIN)
 
     def activate(self, source_id: str) -> SourceOut:
         """Make the engine search this hadith source. A source that is not prepared is refused."""

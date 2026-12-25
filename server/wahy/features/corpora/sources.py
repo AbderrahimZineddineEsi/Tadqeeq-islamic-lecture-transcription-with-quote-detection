@@ -36,6 +36,7 @@ import httpx
 ProgressFn = Callable[[float, str], None]
 Downloader = Callable[[str, Path, ProgressFn, Callable[[], None]], None]
 BUILTIN = "wahy_default"
+MERGED = "merged"  # scripts/engine_v6/build_hadith_books.py; used when nothing else was chosen
 
 # Book keys used across the app (engine ranking, filters) and their Arabic titles
 BOOK_KEYS = [
@@ -69,6 +70,12 @@ SOURCES: dict[str, dict[str, Any]] = {
         "label": "Wahy corpus (data/corpus.json)",
         "description": "The hadiths inside the project's own corpus file.",
         "builtin": True,
+    },
+    MERGED: {
+        "label": "Merged hadith books",
+        "description": "Open Hadith Data, the project's own corpus and HadeethEnc in one file, each text once "
+                       "per book, without the compilers' notes, with gradings by named scholars.",
+        "file": "v6/hadiths.json",   # made on this computer, inside data/; never downloaded or deleted here
     },
     "open_hadith_data": {
         "label": "Open Hadith Data (sunnah.com)",
@@ -205,6 +212,7 @@ def http_download(url: str, dest: Path, progress: ProgressFn, check: Callable[[]
 
 class SourceStore:
     def __init__(self, data_dir: Path, *, download: Downloader = http_download):
+        self.data_dir = data_dir
         self.dir = data_dir / "corpora"
         self.downloads = self.dir / "downloads"
         self._download = download
@@ -214,12 +222,13 @@ class SourceStore:
     def require_prepared_kind(self, source_id: str) -> dict[str, Any]:
         """The source's definition; raises UnknownSource for an id that is unknown or built in."""
         meta = SOURCES.get(source_id)
-        if meta is None or meta.get("builtin"):
+        if meta is None or meta.get("builtin") or meta.get("file"):
             raise UnknownSource(source_id)
         return meta
 
     def output_path(self, source_id: str) -> Path:
-        return self.dir / f"hadith_{source_id}.json"
+        own = SOURCES.get(source_id, {}).get("file")
+        return self.data_dir / own if own else self.dir / f"hadith_{source_id}.json"
 
     def zip_path(self, source_id: str) -> Path:
         version = SOURCES[source_id].get("version", "latest")
@@ -241,7 +250,8 @@ class SourceStore:
         out = []
         for sid, meta in SOURCES.items():
             row: dict[str, Any] = {"id": sid, "label": meta["label"], "description": meta["description"],
-                                   "builtin": bool(meta.get("builtin")), "page_url": meta.get("page_url"),
+                                   "builtin": bool(meta.get("builtin") or meta.get("file")),
+                                   "page_url": meta.get("page_url"),
                                    "version": meta.get("version"), "preparing_job": None, "count": None,
                                    "by_book": None, "built_at": None, "size_mb": None, "zip_cached": False}
             if meta.get("builtin"):
@@ -255,6 +265,8 @@ class SourceStore:
                                built_at=info.get("built_at"), size_mb=round(path.stat().st_size / 1e6, 1))
                 else:
                     row["status"] = "preparing" if row["preparing_job"] else "missing"
+                if meta.get("file") and not path.exists():
+                    continue   # nothing to offer on a computer that does not have it
                 row["zip_cached"] = self.zip_path(sid).exists()
             out.append(row)
         return out
