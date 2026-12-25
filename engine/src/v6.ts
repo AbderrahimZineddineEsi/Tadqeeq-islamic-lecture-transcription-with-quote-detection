@@ -71,7 +71,7 @@ export class WahyEngineV6 extends Base {
     this.withDoubtful = params.v5Profile === "loose";
     this.speech = new Speech();
     this.v7 = Boolean(params.v7); // the v7 search and choice; without it everything is exactly v6
-    this.finder = new Finder(this.unitList, this.speech, this.v7);
+    this.finder = new Finder(this.books, this.speech, this.v7);
     this.model = null;
   }
 
@@ -79,7 +79,7 @@ export class WahyEngineV6 extends Base {
     const tokens = tokenizeText(transcript);
     if (tokens.length < 2) return [];
     const words: string[] = tokens.map((t: Any) => t.norm);
-    const all: Candidate[] = this.candidates(transcript, words);
+    const all: Candidate[] = this.candidates(transcript, words, tokens);
     this.loadModel();
     for (const c of all) c.p = this.keepSure(c, this.model.probability(c.kind, c.features), this.model.firstBar);
     if (this.model.hasSecond) {
@@ -134,26 +134,29 @@ export class WahyEngineV6 extends Base {
   }
 
   /** Every place that may be a quote, from both searches, with its measurements. */
-  candidates(transcript: string, words: string[]): Candidate[] {
-    super.detect(transcript);
+  candidates(transcript: string, words: string[], tokens: Any[] = tokenizeText(transcript)): Candidate[] {
+    this._detect(tokens);
+    this._contextOf(tokens);
     const groups: Any[] = (this.lastGroups ?? []).filter((g: Any) => g.ev);
-    const proposals: Proposal[] = this.finder.propose(words);
+    const proposals: Proposal[] = this.finder.propose(words), known = new Map<number, Proposal[]>();
+    for (const x of proposals) { const at = known.get(x.unit); if (at) at.push(x); else known.set(x.unit, [x]); }
     // what only v5 saw gets the same measurements
     for (const g of groups) {
-      const t = g.ev.t0;
-      if (proposals.some((x) => x.unit === t.unit.idx && first(x) < t.tEnd && last(x) >= t.tStart)) continue;
+      const t = g.ev.t0, found = known.get(t.unit.idx) ?? [];
+      if (found.some((x) => first(x) < t.tEnd && last(x) >= t.tStart)) continue;
       if (!g.ev.pass && g.ev.S < 0.6 * g.ev.th.cand) continue;
-      const x = t.unit.normWords.length <= 1200 ? this.finder.compare(t.unit.idx, words, t.tStart, t.tEnd - 1) : null;
-      if (x && first(x) < t.tEnd && last(x) >= t.tStart) proposals.push(x);
-      else if (g.ev.pass) proposals.push(fromV5(t));
+      const x = t.unit.length <= 1200 ? this.finder.compare(t.unit.idx, words, t.tStart, t.tEnd - 1) : null;
+      const more = x && first(x) < t.tEnd && last(x) >= t.tStart ? x : g.ev.pass ? fromV5(t) : null;
+      if (more) { proposals.push(more); known.set(t.unit.idx, [...found, more]); }
     }
     const all = proposals.map((x): Candidate => {
-      const unit = this.unitList[x.unit];
+      const unit = this.books.unit(x.unit);
       return { kind: unit.sourceType === "QURAN" ? "QURAN" : "HADITH", unit, s: first(x), e: last(x), x, v5: null, features: [], p: 0 };
     });
     all.sort((a, b) => a.s - b.s);
     const longest = all.reduce((m, c) => Math.max(m, c.e - c.s), 0);
-    for (const c of all) c.v5 = bestGroup(groups, c);
+    const stretches = byStretch(groups);
+    for (const c of all) c.v5 = bestGroup(groups, stretches, c);
     const places = new Map<string, Candidate[]>();
     for (const c of all) { const at = places.get(c.unit.unitId); if (at) at.push(c); else places.set(c.unit.unitId, [c]); }
     // a teacher comes back to the text he explains, and reads verses one after the other
@@ -201,7 +204,7 @@ export class WahyEngineV6 extends Base {
     let cueNear = Math.max(...(quran ? near.slice(2) : near.slice(0, 2))) >= FAR - 3;
     if (!this.v7) { near = near.map((d) => FAR - d); cueNear = Math.min(near[0], near[1]) <= 3; } // v6 was trained on distances
     const listed = (QuotationMatcherJS.prototype as Any)._hasCitationCue(words, s, quran ? "QURAN" : "HADITH", e + 1);
-    const cue = quran ? Number(listed || this._qawlCue(words, s)) : Math.max(Number(listed), this._hadithCueStrength(words, s, e + 1));
+    const cue = quran ? Number(listed || this._qawlCue(words, s)) : Math.max(Number(listed), this._hadithCueStrength(this._ctx, s, e + 1));
     let verseAfter = 0, sourceAfter = 0;
     for (let k = 1; k <= 6 && e + k < words.length; k++) {
       if (AFTER_VERSE.has(words[e + k])) verseAfter = 1;
@@ -210,10 +213,10 @@ export class WahyEngineV6 extends Base {
     const v = c.v5?.ev, t = v?.t0;
     return [
       x.raw, x.runCost, x.exactCost, x.raw / m, x.matched, x.exact, x.run, x.content, x.fuzzy, x.fuzzy / m, x.gaps,
-      x.mismatches, x.top / Math.max(1, x.raw), x.matched / n, x.matched / unit.normWords.length, Math.min(60, unit.normWords.length),
+      x.mismatches, x.top / Math.max(1, x.raw), x.matched / n, x.matched / unit.length, Math.min(60, unit.length),
       Number(x.pairs[0][1] === 0), Number(quran), x.raw / n, x.run / n,
       x.exact / n, Number(x.run >= n - 1 && n >= 3), Math.min(homes, 30), best / Math.max(1, x.raw), other / Math.max(1, x.raw),
-      Number(x.pairs[x.pairs.length - 1][1] === unit.normWords.length - 1),
+      Number(x.pairs[x.pairs.length - 1][1] === unit.length - 1),
       ...(quran ? this.asVerse(words, s, e) : [0, 0, 0, 0, 0]),
       cue, ...near, cueNear ? x.runCost : 0, verseAfter, sourceAfter,
       !quran && x.matched <= 3 ? 0 : Math.min(60, around.elsewhere),   // two words come back everywhere
@@ -346,8 +349,8 @@ export class WahyEngineV6 extends Base {
 
   finding(g: Group, tokens: Any[], words: string[]): Any {
     const c = g.members[0], bars = this.model.bars[c.kind], p = g.top.p, doubtful = p < bars.accept;
-    const type = c.unit.typeCode, tw = this.wordWeights(words, type), none = new Float32Array(words.length).fill(1);
-    const r = this._describe(c.unit, { S: c.x.raw, path: tidyEdges(c.x, words, this.speech).map(([i, j]) => ({ i, j, kind: 0 })) }, words, none, tw);
+    const path = tidyEdges(c.x, words, this.speech).map(([i, j]) => ({ i, j, kind: 0 })), ctx = this._contextOf(tokens);
+    const r = this._describe(c.unit.idx, { S: c.x.raw, path }, ctx, ctx.fmNone);
     const units = [...new Set(g.members.map((m) => m.unit))].slice(0, 12), quran = c.kind === "QURAN";
     const d: Any = {
       sourceType: c.unit.sourceType, unitId: c.unit.unitId, displayRef: c.unit.displayRef,
@@ -370,10 +373,6 @@ export class WahyEngineV6 extends Base {
     const done = this._trimParenthetical(d, tokens);
     this.found?.push([g, done]);
     return done;
-  }
-
-  private wordWeights(words: string[], type: number): Float32Array {
-    return Float32Array.from(words, (w) => { const id = this.vocab.get(w); return id === undefined ? 99 : this.wt[type][id]; });
   }
 }
 
@@ -425,7 +424,7 @@ function markedWords(x: Proposal, free: ArrayLike<unknown> | null): Set<number> 
 /** Whole verses read one after the other are the Quran, also when a hadith tells of that reading (the opening of the
  *  Fatiha stands in Abu Dawud 4001): where they explain nearly all words of an accepted hadith, they are the finding. */
 function versesFirst(all: Candidate[], wordsOf: (c: Candidate) => Set<number>, accept: number): void {
-  const whole = all.filter((c) => c.kind === "QURAN" && c.x.matched === c.unit.normWords.length && c.e - c.s < c.x.matched + 1);
+  const whole = all.filter((c) => c.kind === "QURAN" && c.x.matched === c.unit.length && c.e - c.s < c.x.matched + 1);
   const next = (c: Candidate) => whole.find((o) => o.unit.surah === c.unit.surah && o.unit.ayah === c.unit.ayah + 1 && o.s - c.e === 1);
   for (const start of whole) {
     const chain = [start];
@@ -458,16 +457,27 @@ function unmarkedTail(c: Candidate, done: Set<number>): Candidate | null {
   return { ...c, s: best[0][0], e: best[best.length - 1][0], x: { ...c.x, pairs: best, raw: c.x.raw * part, matched: best.length } };
 }
 
+/** Stretch of 64 words -> the groups that touch it, so that a candidate is compared with its neighbours only. */
+function byStretch(groups: Any[]): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  groups.forEach((g, k) => {
+    for (let b = g.ev.t0.tStart >> 6; b <= (g.ev.t0.tEnd - 1) >> 6; b++) { const at = out.get(b); if (at) at.push(k); else out.set(b, [k]); }
+  });
+  return out;
+}
+
 /** v5's strongest view of the same words as the same kind of text; the same unit is preferred. */
-function bestGroup(groups: Any[], c: Candidate): Any | null {
-  let best: Any = null, value = -1;
-  for (const g of groups) {
-    const t = g.ev.t0;
-    if ((t.type === "QURAN") !== (c.kind === "QURAN") || shared({ s: t.tStart, e: t.tEnd - 1 }, c) < 0.5) continue;
-    const v = g.ev.S + (g.ev.pass ? 100 : 0) + (t.unit === c.unit ? 50 : 0);
-    if (v > value) { best = g; value = v; }
+function bestGroup(groups: Any[], stretches: Map<number, number[]>, c: Candidate): Any | null {
+  let best = -1, value = -1;
+  for (let b = c.s >> 6; b <= c.e >> 6; b++) {
+    for (const k of stretches.get(b) ?? []) {
+      const { ev } = groups[k], t = ev.t0;
+      if ((t.type === "QURAN") !== (c.kind === "QURAN") || shared({ s: t.tStart, e: t.tEnd - 1 }, c) < 0.5) continue;
+      const v = ev.S + (ev.pass ? 100 : 0) + (t.unit === c.unit ? 50 : 0);
+      if (v > value || (v === value && k < best)) { best = k; value = v; }     // of equal ones the first in v5's order
+    }
   }
-  return best;
+  return best < 0 ? null : groups[best];
 }
 
 /** A v5 result the finder cannot line up (spelled-out letters such as «ألف لام ميم») keeps v5's own evidence. */

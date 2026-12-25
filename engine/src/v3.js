@@ -5,7 +5,8 @@
 //   - recomputeCanonicalForDetection and its helpers (from js/state.js and js/editor.js) are appended below and
 //     take the matcher as an argument instead of reading the app's global matcher;
 //   - removed, because nothing in the app calls them or they only drive the page: formatAnnotatedTranscript,
-//     the console test runNestedVerseTest and the WahyEngineUtils global.
+//     the console test runNestedVerseTest and the WahyEngineUtils global;
+//   - the cue phrases of a transcript are looked for once and remembered (cuesOf), not again for every candidate.
 import { SURAH_NAMES_AR, SURAH_NAME_TO_NUM, computeTokenIoU } from "./shared.js";
 
     // =========================================================================
@@ -230,6 +231,45 @@ import { SURAH_NAMES_AR, SURAH_NAME_TO_NUM, computeTokenIoU } from "./shared.js"
     function isLowSpecWord(normWord) {
       return LOW_SPEC_WORDS.has(normWord) || LOW_SPEC_WORDS.has(stripProclitic(normWord));
     }
+
+    /* For every word: the length of the shortest of these phrases that starts there (the longest, if asked), or 0.
+       The first word may carry a one-letter prefix («وقال» for «قال»). */
+    const phrasesByFirstWord = new Map();
+    function phraseLengths(tNorms, phrases, longest = false) {
+      let byFirst = phrasesByFirstWord.get(phrases);
+      if (!byFirst) {
+        phrasesByFirstWord.set(phrases, (byFirst = new Map()));
+        for (const f of phrases) byFirst.set(f[0], [...(byFirst.get(f[0]) || []), f]);
+      }
+      const out = new Uint8Array(tNorms.length);
+      for (let p = 0; p < tNorms.length; p++) {
+        const w = tNorms[p], bare = stripProclitic(w);
+        for (const first of bare === w ? [w] : [w, bare]) {
+          for (const f of byFirst.get(first) || []) {
+            if (out[p] && (longest ? f.length <= out[p] : f.length >= out[p])) continue;
+            let k = 1;
+            while (k < f.length && tNorms[p + k] === f[k]) k++;
+            if (k === f.length) out[p] = k;
+          }
+        }
+      }
+      return out;
+    }
+
+    /* does one of the phrases lie between two places? */
+    function hasPhrase(lengths, from, to) {
+      for (let p = from; p < to; p++) if (lengths[p] && p + lengths[p] <= to) return true;
+      return false;
+    }
+
+    /* the cue phrases of a transcript, found once: every candidate asks about the words before it */
+    const transcriptCues = new WeakMap();
+    function cuesOf(tNorms) {
+      let cues = transcriptCues.get(tNorms);
+      if (!cues) transcriptCues.set(tNorms, (cues = { quran: phraseLengths(tNorms, QURAN_CITATION_CUES), hadith: phraseLengths(tNorms, HADITH_CITATION_CUES) }));
+      return cues;
+    }
+    const NON_QURAN_SPEAKERS = new Set(["صلي", "وسلم", "والسلام", "النبي", "رسول", "رحمه", "العلماء", "المفسرين", "الشافعي", "احمد", "مالك"]);
 
     function isCitationOrIsnadWord(normWord) {
       return CITATION_AND_ISNAD_WORDS.has(normWord) || CITATION_AND_ISNAD_WORDS.has(stripProclitic(normWord));
@@ -687,40 +727,17 @@ import { SURAH_NAMES_AR, SURAH_NAME_TO_NUM, computeTokenIoU } from "./shared.js"
       _hasCitationCue(tNorms, tStart, sourceType, tEnd = null) {
         const winStart = Math.max(0, tStart - 8);
         const winEnd = (tStart < tNorms.length && tNorms[tStart] === "الله") ? (tStart + 1) : tStart;
-        const window = tNorms.slice(winStart, winEnd);
+        const cues = cuesOf(tNorms);
         // Claude Blocker #5 Fix: If checking for a QURAN cue, reject if the immediate window has an explicit HADITH cue ('عليه الصلاة والسلام', 'صلى الله عليه وسلم', 'رسول الله', 'النبي')
         if (sourceType === "QURAN") {
-          const nearWin = tNorms.slice(Math.max(0, tStart - 6), tStart);
-          for (const hCue of HADITH_CITATION_CUES) {
-            const hlen = hCue.length;
-            for (let i = 0; i <= nearWin.length - hlen; i++) {
-              let hOk = true;
-              for (let k = 0; k < hlen; k++) {
-                const wTok = nearWin[i + k];
-                if (k === 0 ? (wTok !== hCue[0] && stripProclitic(wTok) !== hCue[0]) : (wTok !== hCue[k])) { hOk = false; break; }
-              }
-              if (hOk) return false;
-            }
-          }
+          if (hasPhrase(cues.hadith, Math.max(0, tStart - 6), tStart)) return false;
           // Allow standalone 'قوله' / 'بقوله' right before the span ONLY when not preceded by scholar/hadith markers
           if (tStart > 0 && ["قوله", "بقوله", "كقوله", "لقوله"].includes(tNorms[tStart - 1])) {
             const prev3 = tNorms.slice(Math.max(0, tStart - 4), tStart - 1);
-            const nonQuranSpeakers = new Set(["صلي", "وسلم", "والسلام", "النبي", "رسول", "رحمه", "العلماء", "المفسرين", "الشافعي", "احمد", "مالك"]);
-            if (!prev3.some(w => nonQuranSpeakers.has(w))) return true;
+            if (!prev3.some(w => NON_QURAN_SPEAKERS.has(w))) return true;
           }
         }
-        const cues = sourceType === "QURAN" ? QURAN_CITATION_CUES : HADITH_CITATION_CUES;
-        for (const cue of cues) {
-          const clen = cue.length;
-          for (let i = 0; i <= window.length - clen; i++) {
-            let ok = true;
-            for (let k = 0; k < clen; k++) {
-              const wTok = window[i + k];
-              if (k === 0 ? (wTok !== cue[0] && stripProclitic(wTok) !== cue[0]) : (wTok !== cue[k])) { ok = false; break; }
-            }
-            if (ok) return true;
-          }
-        }
+        if (hasPhrase(sourceType === "QURAN" ? cues.quran : cues.hadith, winStart, winEnd)) return true;
         if (tEnd !== null && sourceType === "HADITH") {
           const postWin = tNorms.slice(tEnd, Math.min(tNorms.length, tEnd + 6));
           if (postWin.length >= 2 && postWin[0] === "كما" && ["قال", "يقول", "ثبت", "صح"].includes(postWin[1])) {
@@ -2045,6 +2062,8 @@ export {
   WORD_TOKEN_RE, MUQATTAAT_WORDS, QUARANTINED_FORMULAS, QIRAAT_AR_NAME, QIRAAT_PRIORITY_RANK, QIRAAT_FARSH_VARIANTS,
   expandHonorificLigatures, normalizeArabic, isFusedTwoToOneMatch, stripProclitic, isLowSpecWord, tokenizeText,
   levenshteinLe1, matchWordWithQiraat, stripIsnad,
+  // used by engine v5's index, alignment and cues
+  ASSIMILATED, stripMedialAlefs, phraseLengths,
   // used by expand.ts (the old editor's boundary heal) and edit.ts (the old editor's finding edits)
   wordMatchQuality, isCitationOrIsnadWord, recomputeCanonicalForDetection, getUnitFullWordView,
 };

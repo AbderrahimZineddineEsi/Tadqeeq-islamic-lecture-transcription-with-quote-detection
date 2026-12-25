@@ -111,8 +111,8 @@ const handlers: Record<string, (req: any) => unknown> = {
   surah_names: () => SURAH_NAMES_AR,
 };
 
-let graded: Map<string, unknown> | null = null;
-function gradesOf(id: string): unknown {
+let graded: Map<string, { by: string; grade: string }[]> | null = null;
+function gradesOf(id: string): { by: string; grade: string }[] | undefined {
   graded ??= new Map(corpus.hadiths.filter((h: any) => h.grades?.length).map((h: any) => [h.id, h.grades]));
   return graded.get(id);
 }

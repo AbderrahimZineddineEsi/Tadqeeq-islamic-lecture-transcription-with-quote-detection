@@ -1,12 +1,16 @@
 // Engine v5 (WahyEngineV5), moved verbatim from js/engine_v5.js (ROADMAP phase 4). Golden tests pin it.
 // Changes: imports and exports instead of globals; no corpus globals as defaults; the profile comes only from
 // params.v5Profile (not from browser storage); removed the formatAnnotatedTranscript copy (nothing in the app calls it).
+// Since then its inside was rewritten for speed: words are compared as numbers (books.ts, numbers.ts, v5-index.ts) and what
+// cannot change the answer is left out. The findings are the same, to the last digit.
 import {
-  QuotationMatcherJS, WORD_TOKEN_RE, MUQATTAAT_WORDS, QUARANTINED_FORMULAS, QIRAAT_AR_NAME, QIRAAT_PRIORITY_RANK,
-  QIRAAT_FARSH_VARIANTS, expandHonorificLigatures, normalizeArabic, isFusedTwoToOneMatch, stripProclitic,
-  isLowSpecWord, tokenizeText, levenshteinLe1, matchWordWithQiraat, stripIsnad,
+  ASSIMILATED, QuotationMatcherJS, MUQATTAAT_WORDS, QUARANTINED_FORMULAS, QIRAAT_AR_NAME, QIRAAT_PRIORITY_RANK, QIRAAT_FARSH_VARIANTS,
+  normalizeArabic, stripProclitic, stripMedialAlefs, isLowSpecWord, tokenizeText, levenshteinLe1, matchWordWithQiraat, phraseLengths,
 } from "./v3.js";
-import { SURAH_NAMES_AR, SURAH_NAME_TO_NUM } from "./shared.js";
+import { SURAH_NAME_TO_NUM } from "./shared.js";
+import { Books } from "./books.ts";
+import { WordTable, hashOf } from "./numbers.ts";
+import { buildV5Index, nearWords, oneLetterLess, pairOf, shapeOf } from "./v5-index.ts";
 
 /* =============================================================================
    WAHY ENGINE v5  —  js/engine_v5.js   (load AFTER js/engine.js and js/engine_v4.js)
@@ -102,12 +106,6 @@ const WV5_PROFILES = {
 };
 
 const WV5_ADHKAR_CUES = new Set(["يقول","تقول","قل","قولوا","فقل","فقولوا","ذكر","الذكر","اذكار","الاذكار","دعاء","الدعاء","ادعيه","الادعيه","يدعو","ويقول","وتقول","فيقول","فتقول","اذكاره","وردا","ورد"]);
-const WV5_TAKHRIJ_TAILS = [
-  ["قال", "ابو", "عيسي"], ["قال", "الترمذي"], ["وفي", "الباب", "عن"], ["وهذا", "حديث", "حسن"],
-  ["وهذا", "اسناد", "صحيح"], ["متفق", "عليه"], ["رواه", "السبعه"], ["اخرجه", "البخاري"],
-  ["قال", "ابو", "داود"], ["قال", "الشيخ", "الالباني"], ["قال", "ابو", "عبد", "الرحمن"]
-];
-
 /* ---- ASR spelling variants (review notes 4, 6, 13) ------------------------------------------------------------------
    The ASR damages the first and last letters of a word far more often than its middle.  Each family below is a
    near-match with its own quality, tried only when the v4 matcher (exact / qiraat / medial alef / proclitic /
@@ -236,50 +234,67 @@ const WV5_TAKHRIJ_HEAD = new Set(["رواه", "ورواه", "اخرجه", "وا�
 const WV5_TAKHRIJ_BOOKS = new Set(["البخاري", "مسلم", "الترمذي", "النسائي", "ابو", "ابن", "احمد", "الامام", "الشيخان", "الخمسه", "السبعه",
   "الجماعه", "الاربعه", "الثلاثه", "مالك", "البيهقي", "الحاكم", "الطبراني", "الدارقطني", "الدارمي", "البزار", "اهل"]);
 
-function wv5_seqAt(tN, p, seq) {
-  if (p < 0 || p + seq.length > tN.length) return false;
-  for (let k = 0; k < seq.length; k++) if (tN[p + k] !== seq[k] && !(k === 0 && stripProclitic(tN[p]) === seq[0])) return false;
-  return true;
+/* What a transcript says around its words that tells a hadith: near-certain cues, «قال رسول الله ﷺ» (how many words it
+   has) and a takhrij.  Found once, asked about by every candidate. */
+function wv5_hadithSigns(tN, free) {
+  const n = tN.length, takhrij = new Uint8Array(n), spoken = new Int32Array(n + 1);
+  for (let p = 0; p + 1 < n; p++) {
+    if ((tN[p] === "متفق" && tN[p + 1] === "عليه") || (WV5_TAKHRIJ_HEAD.has(tN[p]) && WV5_TAKHRIJ_BOOKS.has(tN[p + 1]))) takhrij[p] = 1;
+  }
+  for (let p = 0; p < n; p++) spoken[p + 1] = spoken[p] + (free && free[p] ? 0 : 1);      // words before p that are not honorifics
+  return { strong: phraseLengths(tN, WV5_STRONG_HADITH_CUES), said: phraseLengths(tN, WV5_PROPHET_SAID, true), takhrij, spoken };
 }
 
-/* a takhrij within the 3 words after the span: «متفق عليه», «رواه البخاري / مسلم …», «أخرجه …» (review note 25).
-   Also at the very end of the span: Riyad al-Salihin's text carries the takhrij, so its matches swallow it. */
-function wv5_takhrijAfter(tN, tStart, tEnd) {
-  for (let p = Math.max(tStart, tEnd - 3); p < Math.min(tN.length - 1, tEnd + 3); p++) {
-    if (tN[p] === "متفق" && tN[p + 1] === "عليه") return true;
-    if (WV5_TAKHRIJ_HEAD.has(tN[p]) && WV5_TAKHRIJ_BOOKS.has(tN[p + 1])) return true;
+/* ---- words as numbers ------------------------------------------------------------------------------------------------
+   Near-match qualities as places in this list, so that the comparison of two words fits in a byte. */
+const WV5_QUALITY = [0, WV5_Q.short, WV5_Q.firstLetter, 0.85, WV5_Q.prefix, WV5_Q.vowelEnd, 0.95, 1];
+const WV5_SAME = 7, WV5_QUL = 5;           // the same word;  «قال» for «قل»
+const WV5_JOINED = 8, WV5_LETTERS = 16;    // added in the alignment: two spoken words are the one written word;  spelled-out letters
+const WV5_WORDS = 2 ** 21;                 // word numbers and places in a transcript stay below this
+const WV5_ROWS = 120, WV5_COLS = 180;      // the longest stretch of the transcript and of a text that are compared at once
+const WV5_FIRST = 63, WV5_LAST_TWO = 0xFFF << 6, WV5_HAMZA = shapeOf("ء") & WV5_FIRST;   // see shapeOf()
+const WV5_TYPES = ["QURAN", "HADITH", "ADHKAR"];
+const WV5_ONE_OF_TWO = new Map([...ASSIMILATED].map(x => { const [a, b, one] = x.split("|"); return [`${a} ${b}`, one]; }));   // «ان لا» = «الا»
+const WV5_FORMULAS = Map.groupBy(QUARANTINED_FORMULAS, f => f[0]);
+
+/* A text lined up with a stretch of the transcript. */
+class WV5Result {
+  constructor(fields, ctx, readings) {
+    Object.assign(this, fields);
+    this.spans = fields.segments.flat();        // kept apart: trimming a finding changes its segments
+    this._quote = fields.qSegments.slice(); this._ctx = ctx; this._readings = readings; this._canonical = null;
   }
-  return false;
+
+  /* the segments as the books write them; a word heard in another qira'ah is written as that one has it */
+  get canonicalSegments() {
+    if (!this._canonical) {
+      const { vocalizedWords: voc, normWords, unitId } = this.unit, other = new Map();
+      for (const [i, j] of this._readings) {
+        const { vocOverride } = matchWordWithQiraat(this._ctx.tN[i], normWords[j], this.type === "QURAN" ? unitId : "", voc[j]);
+        if (vocOverride) other.set(j, vocOverride);
+      }
+      this._canonical = this._quote.map(([a, b]) => voc.slice(a, b).map((w, k) => other.get(a + k) || w).join(" "));
+    }
+    return this._canonical;
+  }
 }
 
-/* Matn extraction: prefer the Prophetic quote marks used by the hadith-api
-   editions;  fall back to the (patched) stripIsnad() of engine.js. */
-function wv5_extractMatn(rawText) {
-  let text = expandHonorificLigatures(rawText || "");
-  const q = text.search(/["“«]/);
-  let matn = null;
-  if (q > 0) {
-    const pre = text.slice(0, q).match(WORD_TOKEN_RE) || [];
-    if (pre.length >= 3) {
-      const after = text.slice(q + 1).replace(/["“”«»]/g, " ").replace(/\s+/g, " ").trim();
-      if ((after.match(WORD_TOKEN_RE) || []).length >= 3) matn = after;
-    }
+function eachWord(r, f) { for (let x = 0; x < r.spans.length; x += 2) for (let t = r.spans[x]; t < r.spans[x + 1]; t++) f(t); }
+
+/* how many words of the transcript two results have in common */
+function wv5_common(a, b) {
+  const A = a.spans, B = b.spans;
+  let n = 0;
+  for (let x = 0, y = 0; x < A.length && y < B.length;) {
+    n += Math.max(0, Math.min(A[x + 1], B[y + 1]) - Math.max(A[x], B[y]));
+    if (A[x + 1] < B[y + 1]) x += 2; else y += 2;
   }
-  if (matn === null) matn = stripIsnad(text);
-  const toks = tokenizeText(matn);
-  const norms = toks.map(t => t.norm);
-  for (let i = 4; i < norms.length - 1; i++) {
-    for (const tail of WV5_TAKHRIJ_TAILS) {
-      let ok = true;
-      for (let k = 0; k < tail.length; k++) if (norms[i + k] !== tail[k]) { ok = false; break; }
-      if (ok) return matn.slice(0, toks[i - 1].charEnd);
-    }
-  }
-  return matn;
+  return n;
 }
 
 class WahyEngineV5 {
-  constructor(quranData, hadithData, params = {}, adhkarData, outsideHadithData) {
+  /* `books`: the corpus already read into numbers (books.ts), shared by the engines that search the same corpus */
+  constructor(quranData, hadithData, params = {}, adhkarData, outsideHadithData, books) {
     if (adhkarData === undefined) adhkarData = [];
     if (outsideHadithData === undefined) outsideHadithData = [];
     let profile = params.v5Profile;
@@ -294,450 +309,371 @@ class WahyEngineV5 {
     this._ctorArgs = [params, adhkarData, outsideHadithData];      // to rebuild the same engine with other v5 params
     this.P = P;
 
-    this.units = new Map();
-    this.quranUnits = []; this.hadithUnits = []; this.adhkarUnits = []; this.outsideHadithUnits = [];
-    this.unitList = [];
-    this._qmemo = new Map();
-    this._farshUnits = new Set(Object.keys(QIRAAT_FARSH_VARIANTS).map(k => k.split("|")[0]));
-    this._cueCache = null;
+    this.books = books || new Books({ ayat: quranData, hadiths: hadithData, adhkar: adhkarData || [], outside: outsideHadithData || [] });
+    const settings = { idfCap: P.idfCap, lowSpecMul: P.lowSpecMul, bigramMinMass: P.bigramMinMass, bgMax: P.bgMax, uniMax: P.uniMax, uniMinW: P.uniMinW };
+    this.index = this.books.index(`v5 ${JSON.stringify(settings)}`, () => buildV5Index(this.books, settings, wv5_variantKeys, WV5_PARENTHETICALS));
+    this.wt = [this.index.quranWeight, this.index.hadithWeight, this.index.adhkarWeight];
+    // the ayat where some reading has another word: comparing two words there depends on the ayah
+    this._readingIds = [...new Set(Object.keys(QIRAAT_FARSH_VARIANTS).map(k => k.split("|")[0]))];
+    this._readingOf = new Map(this._readingIds.map((id, k) => [this.books.byId.indexOf(id), k + 1]));
+    this._qul = this.books.vocabulary.find("قل");
+    this._forgetWords();
 
-    const surahName = s => (typeof SURAH_NAMES_AR !== "undefined" && SURAH_NAMES_AR[s]) || `سورة ${s}`;
-    for (const q of quranData) {
-      let toks = tokenizeText(q.t);
-      // some corpora (e.g. Tanzil) prefix the basmalah to ayah 1 of every surah except 1 and 9: it is not part of the ayah
-      if (q.a === 1 && q.s !== 1 && q.s !== 9 && toks.length > 4 &&
-          toks[0].norm === "بسم" && toks[1].norm === "الله" && toks[2].norm === "الرحمن" && toks[3].norm === "الرحيم") toks = toks.slice(4);
-      this._addUnit({
-        sourceType: "QURAN", unitId: `${q.s}:${q.a}`, surah: q.s, ayah: q.a,
-        displayRef: `${surahName(q.s)}: ${q.a}`,
-        vocalizedWords: toks.map(t => t.raw), normWords: toks.map(t => t.norm), fullText: q.t
-      }, this.quranUnits);
-    }
-    const addHadith = (h, outside) => {
-      // a corpus that ships its own isnad/matn split (Open Hadith Data) is used as-is; otherwise guess the cut
-      const matn = h.matn ? expandHonorificLigatures(h.matn)
-        : ((h.book === "Builtin" || outside) ? (outside ? wv5_extractMatn(h.t || "") : h.t) : wv5_extractMatn(h.t));
-      const toks = tokenizeText(matn);
-      if (toks.length < 2) return;
-      const u = {
-        sourceType: "HADITH", unitId: h.id,
-        bookKey: h.book || String(h.id).split(":")[0] || "Builtin",
-        surah: 0, ayah: 0, displayRef: h.ref,
-        vocalizedWords: toks.map(t => t.raw), normWords: toks.map(t => t.norm), fullText: h.t
-      };
-      if (outside) u.isOutsideCorpus = true;
-      this._addUnit(u, outside ? this.outsideHadithUnits : this.hadithUnits);
-    };
-    for (const h of hadithData) addHadith(h, false);
-    for (const a of (adhkarData || [])) {
-      const toks = tokenizeText(a.t);
-      if (toks.length < 2) continue;
-      this._addUnit({
-        sourceType: "ADHKAR", unitId: a.id, bookKey: "Adhkar", surah: 0, ayah: 0,
-        displayRef: "ذكر", category: a.category || "", dhikrRef: a.ref || "",
-        vocalizedWords: toks.map(t => t.raw), normWords: toks.map(t => t.norm), fullText: a.t
-      }, this.adhkarUnits);
-    }
-    for (const oh of (outsideHadithData || [])) addHadith(Object.assign({ book: "Outside" }, oh), true);
-    this._buildIndex();
+    const cells = WV5_ROWS * WV5_COLS;           // room for the alignment and the seeds
+    this._H = new Float32Array(cells); this._Pp = new Int32Array(cells); this._K = new Uint8Array(cells); this._Q = new Uint8Array(cells); this._above = new Int16Array(cells);
+    this._col = { word: new Int32Array(WV5_COLS), shape: new Int32Array(WV5_COLS), bones: new Int32Array(WV5_COLS), weight: new Float64Array(WV5_COLS),
+      miss: new Float64Array(WV5_COLS), best: new Float64Array(WV5_COLS), last: new Int16Array(WV5_COLS) };
+    this._gap = new Float64Array(P.maxTGap + 1);
+    for (let g = 1; g <= P.maxTGap; g++) this._gap[g] = Math.fround(P.gapTOpen + P.gapTExt * g);
+    this._seedsOf = { first: new Int32Array(this.books.count).fill(-1), last: new Int32Array(this.books.count), most: new Float64Array(this.books.count) };
   }
 
-  _addUnit(u, bucket) {
-    u.typeCode = u.sourceType === "QURAN" ? 0 : (u.sourceType === "HADITH" ? 1 : 2);
-    if (u.typeCode !== 0) { const fm = wv5_phraseMask(u.normWords); if (fm.some(x => x)) u.freeMask = fm; }
-    u.idx = this.unitList.length;
-    this.unitList.push(u);
-    this.units.set(u.unitId, u);
-    bucket.push(u);
-  }
-
-  /* ---------------------------------------------------------------- index */
-  _buildIndex() {
-    const P = this.P, units = this.unitList, U = units.length;
-    let total = 0;
-    for (const u of units) total += u.normWords.length;
-    const W = new Int32Array(total), unitOfPos = new Int32Array(total), unitStart = new Int32Array(U + 1);
-    const vocab = new Map(), words = [];
-    let p = 0;
-    for (let ui = 0; ui < U; ui++) {
-      const u = units[ui]; unitStart[ui] = p;
-      for (const w of u.normWords) {
-        let id = vocab.get(w);
-        if (id === undefined) { id = words.length; vocab.set(w, id); words.push(w); }
-        W[p] = id; unitOfPos[p] = ui; p++;
-      }
-      u.wids = W.subarray(unitStart[ui], p);
-    }
-    unitStart[U] = p;
-    const V = words.length;
-
-    // type-specific document frequencies -> IDF weights
-    const dfT = [new Int32Array(V), new Int32Array(V), new Int32Array(V)];
-    const nT = [0, 0, 0];
-    const stamp = new Int32Array(V).fill(-1);
-    for (let ui = 0; ui < U; ui++) {
-      const u = units[ui], t = u.typeCode; nT[t]++;
-      for (let k = 0; k < u.wids.length; k++) {
-        const id = u.wids[k];
-        if (stamp[id] !== ui) { stamp[id] = ui; dfT[t][id]++; }
-      }
-    }
-    // adhkar words are judged against hadith+adhkar usage (they overlap heavily)
-    const wt = [new Float32Array(V), new Float32Array(V), new Float32Array(V)];
-    const wmax = new Float32Array(V);
-    for (let id = 0; id < V; id++) {
-      const low = isLowSpecWord(words[id]);
-      for (let t = 0; t < 3; t++) {
-        const df = t === 2 ? dfT[1][id] + dfT[2][id] : dfT[t][id];
-        const N = t === 2 ? nT[1] + nT[2] : nT[t];
-        let w = Math.min(P.idfCap, Math.log((N + 1) / (df + 0.5)));
-        if (w < 0) w = 0;
-        if (low) w *= P.lowSpecMul;
-        wt[t][id] = w;
-        if (dfT[t][id] > 0 || (t === 2 && dfT[1][id] > 0)) if (w > wmax[id]) wmax[id] = w;
-      }
-    }
-
-    // bigram CSR
-    const M = V < 262144 ? 262144 : 1048576;
-    const bgMap = new Map(); const counts = [];
-    for (let ui = 0; ui < U; ui++) {
-      const ids = units[ui].wids;
-      for (let k = 0; k < ids.length - 1; k++) {
-        const a = ids[k], b = ids[k + 1];
-        if (wmax[a] + wmax[b] < P.bigramMinMass) continue;
-        const key = a * M + b;
-        let s = bgMap.get(key);
-        if (s === undefined) { s = counts.length; bgMap.set(key, s); counts.push(0); }
-        counts[s]++;
-      }
-    }
-    const bgStart = new Int32Array(counts.length + 1);
-    for (let s = 0; s < counts.length; s++) bgStart[s + 1] = bgStart[s] + counts[s];
-    const bgPos = new Int32Array(bgStart[counts.length]);
-    const fill = bgStart.slice(0, counts.length);
-    for (let ui = 0; ui < U; ui++) {
-      const ids = units[ui].wids, base = unitStart[ui];
-      for (let k = 0; k < ids.length - 1; k++) {
-        const a = ids[k], b = ids[k + 1];
-        if (wmax[a] + wmax[b] < P.bigramMinMass) continue;
-        bgPos[fill[bgMap.get(a * M + b)]++] = base + k;
-      }
-    }
-
-    // rare-unigram CSR
-    const posCount = new Int32Array(V);
-    for (let i = 0; i < total; i++) posCount[W[i]]++;
-    const uniElig = new Uint8Array(V);
-    const uniStart = new Int32Array(V + 1);
-    for (let id = 0; id < V; id++) {
-      uniElig[id] = (posCount[id] <= P.uniMax && wmax[id] >= P.uniMinW) ? 1 : 0;
-      uniStart[id + 1] = uniStart[id] + (uniElig[id] ? posCount[id] : 0);
-    }
-    const uniPos = new Int32Array(uniStart[V]);
-    const ufill = uniStart.slice(0, V);
-    for (let i = 0; i < total; i++) { const id = W[i]; if (uniElig[id]) uniPos[ufill[id]++] = i; }
-
-    // delete-neighbourhood map for ASR-damaged rare words
-    const delMap = new Map();
-    const addDel = (key, id) => { let a = delMap.get(key); if (!a) { a = []; delMap.set(key, a); } if (a.length < 6) a.push(id); };
-    for (let id = 0; id < V; id++) {
-      if (!uniElig[id]) continue;
-      const w = words[id]; if (w.length < 4) continue;
-      addDel(w, id);
-      for (let k = 0; k < w.length; k++) addDel(w.slice(0, k) + w.slice(k + 1), id);
-    }
-
-    // v5: variant keys of the rare words (an ASR spelling variant of a rare word seeds its verse / hadith too)
-    const varMap = new Map();
-    for (let id = 0; id < V; id++) {
-      if (!uniElig[id]) continue;
-      for (const k of wv5_variantKeys(words[id])) { let a = varMap.get(k); if (!a) { a = []; varMap.set(k, a); } if (a.length < 8) a.push(id); }
-    }
-
-    Object.assign(this, { vocab, words, W, unitOfPos, unitStart, wt, wmax, M, bgMap, bgStart, bgPos, uniElig, uniStart, uniPos, delMap, varMap, V });
-    this._H = new Float32Array(130 * 190); this._Pp = new Int32Array(130 * 190); this._K = new Uint8Array(130 * 190);
-  }
+  /* the corpus units, for everything outside the engine (envelopes, editor, search) */
+  get units() { return this.books.byId; }
+  get unitList() { return this.books.index("all", () => Array.from({ length: this.books.count }, (_, i) => this.books.unit(i))); }
+  get quranUnits() { return this.unitList.filter(u => u.typeCode === 0); }
+  get hadithUnits() { return this.unitList.filter(u => u.typeCode === 1 && !u.isOutsideCorpus); }
+  get adhkarUnits() { return this.unitList.filter(u => u.typeCode === 2); }
 
   /* v3-compatible rarity score for a normalized word, used by the editor/inspector (FN Studio suggestions,
      re-aligning a finding after its boundaries change). Same meaning as QuotationMatcherJS.getIdf. */
   getIdf(normWord) {
-    if (typeof MUQATTAAT_WORDS !== "undefined" && MUQATTAAT_WORDS.has(normWord)) return 6.5;
-    const w = id => (id === undefined ? undefined : this.wmax[id]);
-    const full = w(this.vocab.get(normWord));
-    const base = w(this.vocab.get(stripProclitic(normWord)));
+    if (MUQATTAAT_WORDS.has(normWord)) return 6.5;
+    const w = word => { const id = this.books.vocabulary.find(word); return id < 0 ? undefined : this.index.wmax[id]; };
+    const full = w(normWord), base = w(stripProclitic(normWord));
     if (full !== undefined && base !== undefined) return Math.min(full, base);
     if (full !== undefined) return full;
     if (base !== undefined) return base;
     return isLowSpecWord(normWord) ? 0.2 : 5.5;
   }
 
-  _fuzzyIds(norm) {
-    const out = [], seen = new Set();
-    const push = ids => { if (!ids) return; for (const id of ids) if (!seen.has(id) && out.length < 4) { seen.add(id); out.push(id); } };
-    push(this.delMap.get(norm));
-    for (let k = 0; k < norm.length; k++) push(this.delMap.get(norm.slice(0, k) + norm.slice(k + 1)));
-    return out.filter(id => {
-      const w = this.words[id];
-      return Math.abs(w.length - norm.length) <= 1 && levenshteinLe1(norm, w);
-    });
+  /* ------------------------------------------------------- words as numbers */
+  /* Words of the books have their number there, other spoken words get the next ones.  What two words are to each other
+     is remembered in a table of fixed size (a later pair may take the place of an earlier one). */
+  _forgetWords() {
+    this._others = new WordTable();
+    this._pair = new Float64Array(1 << 19).fill(-1); this._pairQuality = new Uint8Array(1 << 19);
+    this._alternatives = new Map();
   }
+  _word(t) { const V = this.books.vocabulary.size; return t < V ? this.books.vocabulary.at(t) : this._others.at(t - V); }
 
-  /* rare corpus words that are a v5 spelling variant of transcript word `norm` (its own id excluded) */
-  _variantIds(norm, ownId) {
-    if (!this.P.fix.variants || norm.length < 3) return [];
-    const out = [];
-    for (const k of wv5_variantKeys(norm)) {
-      const ids = this.varMap.get(k);
-      if (!ids) continue;
-      for (const id of ids) if (id !== ownId && !out.includes(id) && wv5_variantQual(norm, this.words[id]) > 0) out.push(id);
+  /* near-match quality of spoken word t and corpus word v, as a place in WV5_QUALITY.  `reading`: number of the ayah in
+     _readingIds when another reading has other words there, else 0 */
+  _quality(t, v, reading) {
+    if (t === v) return WV5_SAME;
+    const slot = (Math.imul(t, 0x9E3779B1) ^ Math.imul(v, 0x85EBCA6B) ^ Math.imul(reading, 0x27D4EB2F)) >>> 13;
+    const pair = (reading * WV5_WORDS + t) * WV5_WORDS + v;
+    if (this._pair[slot] === pair) return this._pairQuality[slot];
+    const a = this._word(t), b = this._word(v);
+    let q = 0;
+    if (Math.abs(a.length - b.length) <= 3) {
+      q = matchWordWithQiraat(a, b, reading ? this._readingIds[reading - 1] : "", "").qual || (this.P.fix.variants ? wv5_variantQual(a, b) : 0);
     }
-    return out.length > 6 ? out.slice(0, 6) : out;
+    this._pair[slot] = pair;
+    return (this._pairQuality[slot] = WV5_QUALITY.indexOf(q));
   }
 
-  _qual(a, b, unit) {
-    if (Math.abs(a.length - b.length) > 3) return 0;
-    const key = a + "|" + b + ((unit.typeCode === 0 && this._farshUnits.has(unit.unitId)) ? "|" + unit.unitId : "");
-    let q = this._qmemo.get(key);
-    if (q !== undefined) return q;
-    q = matchWordWithQiraat(a, b, unit.typeCode === 0 ? unit.unitId : "", "").qual || (this.P.fix.variants ? wv5_variantQual(a, b) : 0);
-    if (this._qmemo.size > 300000) this._qmemo.clear();
-    this._qmemo.set(key, q);
-    return q;
+  /* rare words of the books for a spoken word they do not have: the ASR damaged one letter, or it is a v5 spelling variant */
+  _alternativesOf(norm) {
+    let out = this._alternatives.get(norm);
+    if (out) return out;
+    out = [];
+    if (norm.length >= 4) {
+      const near = [];
+      for (const form of oneLetterLess(norm)) for (const id of nearWords(this.index, "d" + form, 6)) if (near.length < 4 && !near.includes(id)) near.push(id);
+      out = near.filter(id => { const w = this._word(id); return Math.abs(w.length - norm.length) <= 1 && levenshteinLe1(norm, w); });
+    }
+    if (this.P.fix.variants && norm.length >= 3) {
+      const variants = [];
+      for (const key of wv5_variantKeys(norm)) for (const id of nearWords(this.index, key, 8)) {
+        if (!variants.includes(id) && wv5_variantQual(norm, this._word(id)) > 0) variants.push(id);
+      }
+      out = out.concat(variants.slice(0, 6));
+    }
+    this._alternatives.set(norm, out);
+    return out;
   }
 
   /* ----------------------------------------------------- transcript context */
-  _prepare(tN) {
-    const P = this.P, n = tN.length;
+  /* the transcript in numbers, and what is asked about its words again and again */
+  _prepare(tokens) {
+    if (this._others.size > 100000) this._forgetWords();
+    const P = this.P, n = tokens.length, tN = tokens.map(t => t.norm), voc = this.books.vocabulary;
+    const word = new Int32Array(n), shape = new Int32Array(n), tw = [0, 1, 2].map(() => new Float32Array(n));
+    for (let i = 0; i < n; i++) {
+      const id = voc.find(tN[i]);
+      word[i] = id < 0 ? voc.size + this._others.add(tN[i]) : id;
+      shape[i] = id < 0 ? shapeOf(tN[i]) : this.index.shape[id];
+      for (let t = 0; t < 3; t++) tw[t][i] = id < 0 ? 99 : this.wt[t][id];
+    }
     const fm = new Float32Array(n).fill(1);       // QURAN: cue-exempt formula mask
     const fmH = new Float32Array(n).fill(1);      // HADITH: formulas (khutbat al-haja, tasliya ...) never count
-    const cueQ = p => QuotationMatcherJS.prototype._hasCitationCue(tN, p, "QURAN");
-    for (const f of QUARANTINED_FORMULAS) {
-      const L = f.length;
-      for (let p = 0; p + L <= n; p++) {
-        let ok = true;
-        for (let k = 0; k < L; k++) if (tN[p + k] !== f[k]) { ok = false; break; }
-        if (!ok) continue;
-        for (let k = 0; k < L; k++) fmH[p + k] = Math.min(fmH[p + k], P.formulaMulHadith);
-        if (cueQ(p)) continue;
-        for (let k = 0; k < L; k++) fm[p + k] = Math.min(fm[p + k], P.formulaMul);
+    for (let p = 0; p < n; p++) {
+      for (const f of WV5_FORMULAS.get(tN[p]) || []) {
+        if (p + f.length > n || !f.every((w, k) => tN[p + k] === w)) continue;
+        for (let k = 0; k < f.length; k++) fmH[p + k] = Math.min(fmH[p + k], P.formulaMulHadith);
+        if (QuotationMatcherJS.prototype._hasCitationCue(tN, p, "QURAN")) continue;
+        for (let k = 0; k < f.length; k++) fm[p + k] = Math.min(fm[p + k], P.formulaMul);
       }
     }
     const surahMentions = [];
-    if (typeof SURAH_NAME_TO_NUM !== "undefined") {
-      for (let i = 0; i + 1 < n; i++) {
-        if (tN[i] === "سوره" || stripProclitic(tN[i]) === "سوره") {
-          const s = SURAH_NAME_TO_NUM[tN[i + 1]];
-          if (s) surahMentions.push({ pos: i, surah: s });
-        }
+    for (let i = 0; i + 1 < n; i++) {
+      if (tN[i] === "سوره" || stripProclitic(tN[i]) === "سوره") {
+        const s = SURAH_NAME_TO_NUM[tN[i + 1]];
+        if (s) surahMentions.push({ pos: i, surah: s });
       }
     }
-    const free = P.fix.free ? wv5_phraseMask(tN) : null;
+    const free = P.fix.free ? wv5_phraseMask(tN) : null, freeBefore = new Int32Array(n + 1);
+    for (let i = 0; i < n; i++) freeBefore[i + 1] = freeBefore[i] + (free ? free[i] : 0);
     const muq = P.fix.muq ? wv5_muqattaat(tN) : null;
-    return { fm, fmH, surahMentions, free, muq };
+    if (muq) for (const spelled of muq) if (spelled) for (const x of spelled) x.id = voc.find(x.norm);
+    // every two neighbouring words as one word of the books: joined[i] = words i - 1 and i («لب المرصاد»), see _isJoined()
+    const joined = new Array(n).fill(""), joinedId = new Int32Array(n).fill(-1), joinedBones = new Int32Array(n), oneOfTwo = new Int32Array(n).fill(-1);
+    for (let i = 1; i < n; i++) {
+      joined[i] = normalizeArabic(tN[i - 1] + tN[i]);
+      joinedId[i] = voc.find(joined[i]); joinedBones[i] = hashOf(stripMedialAlefs(joined[i]));
+      const one = WV5_ONE_OF_TWO.get(`${tN[i - 1]} ${tN[i]}`);
+      if (one) oneOfTwo[i] = voc.find(one);
+    }
+    this._free = free;
+    return (this._ctx = { n, tokens, tN, word, shape, tw, fm, fmH, fmNone: new Float32Array(n).fill(1), surahMentions, free, freeBefore, muq,
+      joined, joinedId, joinedBones, oneOfTwo, signs: wv5_hadithSigns(tN, free) });
   }
+
+  _contextOf(tokens) { return this._ctx && this._ctx.tokens === tokens ? this._ctx : this._prepare(tokens); }
 
   /* «قال» written by the ASR for a verse-initial «قل» (review note 8).  «قال» is also the commonest cue word, so it only
      counts when the verse starts with «قل» and the NEXT transcript word continues the verse. */
-  _qulQual(unit, tN, tIds, i) {
-    const vN = unit.normWords;
-    if (unit.typeCode !== 0 || tN[i] !== "قال" || vN[0] !== "قل" || vN.length < 2 || i + 1 >= tN.length) return 0;
-    const q1 = tIds[i + 1] === unit.wids[1] ? 1 : this._qual(tN[i + 1], vN[1], unit);
-    return q1 >= 0.85 ? 0.9 : 0;
+  _isQul(u, ctx, i) {
+    const { W, start, type } = this.books, base = start[u];
+    if (type[u] !== 0 || W[base] !== this._qul || start[u + 1] - base < 2 || ctx.tN[i] !== "قال" || i + 1 >= ctx.n) return false;
+    return WV5_QUALITY[this._quality(ctx.word[i + 1], W[base + 1], this._readingOf.get(u) || 0)] >= 0.85;
   }
 
   /* ------------------------------------------------------------- seeding */
-  _clusters(tN, tIds) {
-    const P = this.P, n = tN.length;
-    const buckets = new Map();
+  /* Where a pair of neighbouring words or a rare word of the transcript stands in the books.  Seeds of one text on
+     about the same diagonal make a cluster, a place to compare.  The strongest come first. */
+  _clusters(ctx) {
+    const P = this.P, { n, tN, word } = ctx, { W, start, type } = this.books, V = this.books.vocabulary.size;
+    const { pairAt, pairs, rareAt, rare } = this.index, { first, last, most } = this._seedsOf;
+    const units = [], seedI = [], seedP = [], next = [];
+    first.fill(-1);
+    // the seeds of a text are a chain in the order they are found; `most` is more than any of its clusters can weigh
     const add = (i, p) => {
-      const ui = this.unitOfPos[p], j = p - this.unitStart[ui];
-      let b = buckets.get(ui); if (!b) { b = []; buckets.set(ui, b); }
-      b.push(i, j);
+      const u = this.books.textAt(p), k = seedI.length;
+      if (first[u] < 0) { first[u] = k; most[u] = 0; units.push(u); } else next[last[u]] = k;
+      last[u] = k; most[u] += this.wt[type[u]][W[p]];
+      seedI.push(i); seedP.push(p); next.push(-1);
     };
+    const addRare = (i, id) => { for (let k = rareAt[id]; k < rareAt[id + 1]; k++) add(i, rare[k]); };
     for (let i = 0; i < n; i++) {
-      const id = tIds[i];
-      if (id >= 0) {
-        if (i + 1 < n && tIds[i + 1] >= 0) {
-          const s = this.bgMap.get(id * this.M + tIds[i + 1]);
-          if (s !== undefined) {
-            const a = this.bgStart[s], e = this.bgStart[s + 1];
-            if (e - a <= P.bgMax) for (let k = a; k < e; k++) { add(i, this.bgPos[k]); if (P.fix.seed2) add(i + 1, this.bgPos[k] + 1); }
-          }
-        }
-        if (this.uniElig[id]) for (let k = this.uniStart[id]; k < this.uniStart[id + 1]; k++) add(i, this.uniPos[k]);
-      } else if (tN[i].length >= 4) {
-        for (const alt of this._fuzzyIds(tN[i])) {
-          if (!this.uniElig[alt]) continue;
-          for (let k = this.uniStart[alt]; k < this.uniStart[alt + 1]; k++) add(i, this.uniPos[k]);
-        }
+      const id = word[i];
+      if (id < V) {
+        const s = i + 1 < n && word[i + 1] < V ? pairOf(this.index, id, word[i + 1]) : -1;
+        if (s >= 0) for (let k = pairAt[s]; k < pairAt[s + 1]; k++) { add(i, pairs[k]); if (P.fix.seed2) add(i + 1, pairs[k] + 1); }
+        addRare(i, id);
+      } else {
+        // a word missing from the corpus vocabulary seeds through its damaged forms and spelling variants (a known word
+        // seeding its variants as well multiplies the candidates by ten for nothing: its own exact seeds already exist)
+        for (const other of this._alternativesOf(tN[i])) addRare(i, other);
       }
-      // a word missing from the corpus vocabulary seeds through its spelling variants (a known word seeding its
-      // variants as well multiplies the candidates by ten for nothing: its own exact seeds already exist)
-      if (id < 0) for (const alt of this._variantIds(tN[i], id)) for (let k = this.uniStart[alt]; k < this.uniStart[alt + 1]; k++) add(i, this.uniPos[k]);
       // one corpus word split in two by the ASR («لب المرصاد» = «لبالمرصاد», «لا في» = «لفي»): the joined form seeds
       if (P.fix.fused && i + 1 < n) {
-        const a = tN[i], b = tN[i + 1];
-        for (const j of [normalizeArabic(a + b), a.endsWith("ا") ? normalizeArabic(a.slice(0, -1) + b) : null]) {
-          const fid = j && this.vocab.get(j);
-          if (fid !== undefined && fid !== null && this.uniElig[fid]) for (let k = this.uniStart[fid]; k < this.uniStart[fid + 1]; k++) add(i + 1, this.uniPos[k]);
-        }
+        if (ctx.joinedId[i + 1] >= 0) addRare(i + 1, ctx.joinedId[i + 1]);
+        if (tN[i].endsWith("ا")) { const j = this.books.vocabulary.find(normalizeArabic(tN[i].slice(0, -1) + tN[i + 1])); if (j >= 0) addRare(i + 1, j); }
       }
     }
     const clusters = [];
-    for (const [ui, seeds] of buckets) {
-      const unit = this.unitList[ui], wt = this.wt[unit.typeCode];
-      let cur = null;
-      const flush = () => {
-        if (!cur) return;
-        // mass = sum over distinct transcript positions of the best seed weight
-        let mass = 0, lastI = -1, best = 0, distinct = 0;
-        for (let k = 0; k < cur.s.length; k += 3) {
-          const i = cur.s[k];
-          if (i !== lastI) { mass += best; best = 0; lastI = i; distinct++; }
-          if (cur.s[k + 2] > best) best = cur.s[k + 2];
+    for (const u of units) {
+      if (most[u] < P.seedMinMass - 1e-6) continue;
+      const wt = this.wt[type[u]], base = start[u], seeds = [];
+      for (let k = first[u]; k >= 0; k = next[k]) seeds.push((seedP[k] - base - seedI[k] + WV5_WORDS) * WV5_WORDS + seedI[k]);
+      // by diagonal (d = j - i) first, then by transcript order inside a group of near diagonals
+      seeds.sort((a, b) => a - b);
+      for (let a = 0, b = 0; a < seeds.length; a = b) {
+        const group = [];
+        let d = Math.floor(seeds[a] / WV5_WORDS);
+        for (; b < seeds.length; b++) {
+          const e = Math.floor(seeds[b] / WV5_WORDS), i = seeds[b] - e * WV5_WORDS;
+          if (e - d > P.clusterGapD) break;
+          d = e; group.push(i * WV5_WORDS + (e - WV5_WORDS + i));
         }
-        mass += best;
-        // one lone seed word must be very rare; otherwise two distinct transcript words must agree
-        if (mass >= P.seedMinMass && (distinct >= 2 || mass >= P.singleSeedMass)) { cur.mass = mass; clusters.push(cur); }
-        cur = null;
-      };
-      // group seeds by diagonal (d = j - i) first, then by transcript proximity inside a diagonal group
-      const sd = [];
-      for (let k = 0; k < seeds.length; k += 2) sd.push({ i: seeds[k], j: seeds[k + 1], d: seeds[k + 1] - seeds[k] });
-      sd.sort((a, b) => a.d - b.d || a.i - b.i);
-      const dgroups = []; let dg = null;
-      for (const x of sd) {
-        if (!dg || x.d - dg.last > P.clusterGapD) { dg = { items: [], last: x.d }; dgroups.push(dg); }
-        dg.items.push(x); dg.last = x.d;
-      }
-      for (const grp of dgroups) {
-        grp.items.sort((a, b) => a.i - b.i || a.j - b.j);
-        for (const x of grp.items) {
-          const i = x.i, j = x.j, w = wt[unit.wids[j]];
-          if (cur && (i - cur.i1 > P.clusterGapT || i - cur.i0 > P.clusterMaxSpan)) flush();
-          if (!cur) cur = { ui, i0: i, i1: i, j0: j, j1: j, d: x.d, s: [] };
-          cur.i1 = i; if (j < cur.j0) cur.j0 = j; if (j > cur.j1) cur.j1 = j;
-          cur.s.push(i, j, w);
+        group.sort((x, y) => x - y);
+        // mass = sum over distinct transcript positions of the best seed weight
+        let i0 = -1, i1 = -1, j0 = 0, j1 = 0, mass = 0, best = 0, distinct = 0;
+        const flush = () => {
+          mass += best;
+          // one lone seed word must be very rare; otherwise two distinct transcript words must agree
+          if (mass >= P.seedMinMass && (distinct >= 2 || mass >= P.singleSeedMass)) clusters.push({ ui: u, i0, i1, j0, j1, mass });
+        };
+        for (const x of group) {
+          const i = Math.floor(x / WV5_WORDS), j = x - i * WV5_WORDS, w = wt[W[base + j]];
+          if (i0 < 0 || i - i1 > P.clusterGapT || i - i0 > P.clusterMaxSpan) {
+            if (i0 >= 0) flush();
+            i0 = i; i1 = -1; j0 = j1 = j; mass = 0; best = 0; distinct = 0;
+          }
+          if (i !== i1) { mass += best; best = 0; distinct++; }
+          i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j;
+          if (w > best) best = w;
         }
         flush();
       }
-      flush();
     }
-    clusters.sort((a, b) => b.mass - a.mass);
-    return clusters;
+    return clusters.sort((a, b) => b.mass - a.mass);
   }
 
   /* ------------------------------------------------------------ alignment */
-  _align(unit, tN, tIds, fm, c, tw) {
-    const P = this.P, n0 = tN.length, vN = unit.normWords, len = vN.length;
+  /* The best way to follow text u with the words around cluster c, or null when it scores less than `need`.
+     First every spoken word is compared with every word of the text.  A path cannot score more than the best partners of
+     all its words together, so most clusters end there.  Then the path: only cells that some cell above zero leads to
+     are looked at. */
+  _align(u, ctx, fm, c, need = 0) {
+    const P = this.P, { W, start, type } = this.books, base = start[u], len = start[u + 1] - base, t = type[u];
     const i0 = Math.max(0, c.i0 - 4), j0 = Math.max(0, c.j0 - 6);
-    const n = Math.min(120, Math.min(n0 - 1, c.i1 + 6) - i0 + 1);
-    const m = Math.min(180, Math.min(len - 1, c.j1 + 8) - j0 + 1);
+    const n = Math.min(WV5_ROWS, Math.min(ctx.n - 1, c.i1 + 6) - i0 + 1);
+    const m = Math.min(WV5_COLS, Math.min(len - 1, c.j1 + 8) - j0 + 1);
     if (n < 1 || m < 1) return null;
-    const H = this._H, PP = this._Pp, K = this._K;
-    const wt = this.wt[unit.typeCode], wids = unit.wids;
-    const wv = new Float32Array(m);
-    for (let b = 0; b < m; b++) wv[b] = wt[wids[j0 + b]];
-    const G = P.maxTGap, D = P.maxVGap;
-    const gT = new Float32Array(G + 1);
-    for (let g = 1; g <= G; g++) gT[g] = P.gapTOpen + P.gapTExt * g;
-    // v5: parenthetical words (honorifics, asides) are skipped for free and do not count toward G / D
-    const tFree = this._free && this._free.length === n0 ? this._free : null;
-    const vFree = P.fix.free ? unit.freeMask || null : null;
-    const muq = this._muq && this._muq.length === n0 ? this._muq : null;
+    const { _H: H, _Pp: PP, _K: K, _Q: Q, _above: above, _gap: gap, _col: col } = this, { weight: wv, miss, last } = col;
+    const { joinedId, joinedBones, oneOfTwo, freeBefore, muq } = ctx, tw = ctx.tw[t], reading = t === 0 ? this._readingOf.get(u) || 0 : 0;
+    for (let b = 0; b < m; b++) {
+      const v = W[base + j0 + b], w = this.wt[t][v];
+      col.word[b] = v; col.shape[b] = this.index.shape[v]; col.bones[b] = this.index.bones[v];
+      wv[b] = w; miss[b] = P.mismatchBase + P.mismatchMul * Math.min(w, 6); col.best[b] = 0; last[b] = -1;
+    }
 
-    let predV = 0, predI = -1;
-    const bestPred = (as, b) => {
-      predV = 0; predI = -1;
-      if (as < 1 || b < 1) return;
-      for (let g = 0, k = 0; as - 1 - g >= 0; g++) {
-        if (g > 0 && !(tFree && tFree[i0 + as - g])) k++;
-        if (k > G || g > G + 8) break;
-        const h = H[(as - 1 - g) * m + (b - 1)];
-        if (h > 0) { const v = h - gT[k]; if (v > predV) { predV = v; predI = (as - 1 - g) * m + (b - 1); } }
+    let most = 0;
+    for (let a = 0; a < n; a++) {
+      const i = i0 + a, id = ctx.word[i], shape = ctx.shape[i], w = tw[i], f = fm[i], letters = muq && muq[i];
+      let best = 0;
+      for (let b = 0; b < m; b++) {
+        const v = col.word[b], s = col.shape[b], x = s ^ shape;
+        let q = 0, gain = 0;
+        // two words that match have the same first letter or the same last two, or a hamza that is not said comes first
+        if (v === id) q = WV5_SAME;
+        else if ((x & WV5_FIRST) === 0 || (x & WV5_LAST_TWO) === 0 || (s & WV5_FIRST) === WV5_HAMZA || reading) q = this._quality(id, v, reading);
+        if (q === 0 && b === 0 && j0 === 0 && P.fix.qul && this._isQul(u, ctx, i)) q = WV5_QUL;
+        if (q) gain = WV5_QUALITY[q] * Math.min(wv[b], w) * f;
+        if (q !== WV5_SAME) {
+          if (a > 0 && (v === joinedId[i] || v === oneOfTwo[i] || (col.bones[b] === joinedBones[i] && this._isJoined(ctx, i, v)))) { q |= WV5_JOINED; gain = Math.max(gain, wv[b]); }
+          if (letters && letters.some(x => x.id === v)) { q |= WV5_LETTERS; gain = Math.max(gain, wv[b]); }
+        }
+        Q[a * m + b] = q;
+        if (gain > best) best = gain;
+        if (gain > col.best[b]) col.best[b] = gain;
       }
-      let skip = 0;
-      for (let d = 1, dn = 0; b - 1 - d >= 0; d++) {
-        if (!(vFree && vFree[j0 + b - d])) { dn++; skip += wv[b - d] * P.gapVExt; }
+      most += best;
+    }
+    let mostOfText = 0;
+    for (let b = 0; b < m; b++) mostOfText += col.best[b];
+    if (Math.min(most, mostOfText) * 1.0001 < need) return null;      // 1.0001: scores are rounded on the way
+
+    // the best cell to come from: some spoken words are skipped (rows above) or some words of the text (columns before).
+    // Parenthetical words (honorifics, asides) are skipped for free and do not count toward the limits
+    const G = P.maxTGap, D = P.maxVGap, aside = P.fix.free ? this.index.aside : null, at = base + j0;
+    let predV = 0, predI = -1;
+    const bestPred = (a, b, row, from) => {          // `row`: the last row above `a` with a value in column b - 1; `from`: first column with one in row a - 1
+      predV = 0; predI = -1;
+      if (a < 1 || b < 1) return;
+      for (let r = row; r >= 0; r = above[r * m + b - 1]) {
+        if (r >= a) continue;
+        const g = a - 1 - r, k = g - freeBefore[i0 + a] + freeBefore[i0 + r + 1];
+        if (k > G || g > G + 8) break;
+        const v = H[r * m + b - 1] - gap[k];
+        if (v > predV) { predV = v; predI = r * m + b - 1; }
+      }
+      if (from > b - 2) return;
+      for (let d = 1, dn = 0, cost = 0; b - 1 - d >= 0; d++) {
+        if (!(aside && aside[at + b - d])) { dn++; cost += wv[b - d] * P.gapVExt; }
         if (dn > D || d > D + 8) break;
-        const h = H[(as - 1) * m + (b - 1 - d)];
-        if (h > 0) { const v = h - (dn ? P.gapVOpen + skip : 0); if (v > predV) { predV = v; predI = (as - 1) * m + (b - 1 - d); } }
+        const h = H[(a - 1) * m + b - 1 - d];
+        if (h > 0) { const v = h - (dn ? P.gapVOpen + cost : 0); if (v > predV) { predV = v; predI = (a - 1) * m + b - 1 - d; } }
       }
     };
 
-    let bestEnd = 0, bestIdx = -1;
+    let bestEnd = 0, bestIdx = -1, before = m, before2 = m;      // before, before2: the first column with a value one and two rows up
     for (let a = 0; a < n; a++) {
-      const i = i0 + a, tid = tIds[i], tn = tN[i], f = fm[i];
+      const i = i0 + a, f = fm[i], w = tw[i];
+      let row = -1, first = m;
       for (let b = 0; b < m; b++) {
-        const j = j0 + b, idx = a * m + b;
-        let q = (tid === wids[j]) ? 1 : this._qual(tn, vN[j], unit);
-        if (q === 0 && j === 0 && P.fix.qul) q = this._qulQual(unit, tN, tIds, i);
-        const sc = q > 0 ? q * Math.min(wv[b], tw[i]) * f : -(P.mismatchBase + P.mismatchMul * Math.min(wv[b], 6));
-        bestPred(a, b);
-        let val = predV + sc, pI = predI, kind = 0, isMatch = q > 0;
-        if (a >= 1 && q < 1 && (a - 1) >= 0) {
-          if (isFusedTwoToOneMatch(tN[i - 1], tn, vN[j])) {
-            bestPred(a - 1, b);
-            const v2 = predV + 0.92 * Math.min(wv[b], tw[i], tw[i - 1]) * Math.min(f, fm[i - 1]);
-            if (v2 > val) { val = v2; pI = predI; kind = 1; isMatch = true; }
-          }
+        const idx = a * m + b, code = Q[idx], q = code & 7, lastRow = last[b];
+        if (code === 0 && row < 0 && before > b - 2) { H[idx] = 0; row = lastRow; continue; }
+        bestPred(a, b, row, before);
+        let val = q ? predV + WV5_QUALITY[q] * Math.min(wv[b], w) * f : predV - miss[b], pI = predI, kind = 0;
+        if (code & WV5_JOINED) {
+          bestPred(a - 1, b, row, before2);
+          const v2 = predV + 0.92 * Math.min(wv[b], w, tw[i - 1]) * Math.min(f, fm[i - 1]);
+          if (v2 > val) { val = v2; pI = predI; kind = 1; }
         }
         // spelled-out muqatta'at: several letter-name words = one verse word (kind 10 + number of words)
-        if (muq && muq[i] && q < 1) {
-          for (const mq of muq[i]) {
-            if (mq.norm !== vN[j] || a - mq.len + 1 < 0) continue;
-            bestPred(a - mq.len + 1, b);
+        if (code & WV5_LETTERS) {
+          for (const x of muq[i]) {
+            if (x.id !== col.word[b] || a - x.len + 1 < 0) continue;
+            bestPred(a - x.len + 1, b, row, 0);
             const v2 = predV + wv[b];
-            if (v2 > val) { val = v2; pI = predI; kind = 10 + mq.len; isMatch = true; }
+            if (v2 > val) { val = v2; pI = predI; kind = 10 + x.len; }
           }
         }
-        if (val <= 0) { H[idx] = 0; PP[idx] = -1; K[idx] = 0; continue; }
-        H[idx] = val; PP[idx] = pI; K[idx] = kind;
-        if (isMatch && val > bestEnd) { bestEnd = val; bestIdx = idx; }
+        row = lastRow;
+        if (val <= 0) { H[idx] = 0; continue; }
+        H[idx] = val; PP[idx] = pI; K[idx] = kind; above[idx] = lastRow; last[b] = a;
+        if (first === m) first = b;
+        if ((q || kind) && val > bestEnd) { bestEnd = val; bestIdx = idx; }
       }
+      before2 = before; before = first;
     }
-    if (bestIdx < 0) return null;
+    if (bestIdx < 0 || bestEnd < need) return null;
 
     const path = [];
     for (let idx = bestIdx; idx >= 0; idx = PP[idx]) {
-      const a = (idx / m) | 0, b = idx - a * m, kind = K[idx];
-      path.push({ i: i0 + a, j: j0 + b, kind });
+      const a = (idx / m) | 0;
+      path.push({ i: i0 + a, j: j0 + idx - a * m, kind: K[idx] });
     }
     path.reverse();
     return { S: bestEnd, path, i0, j0 };
   }
 
-  _describe(unit, al, tN, fm, tw) {
-    const P = this.P, vN = unit.normWords, voc = unit.vocalizedWords, wt = this.wt[unit.typeCode];
-    const cells = [];
-    let E = 0, matched = 0, content = 0, run = 0, exactRun = 0, qir = null, qirCells = 0;
+  /* spoken words i - 1 and i together are corpus word v, but for its inner alefs */
+  _isJoined(ctx, i, v) {
+    const target = this._word(v);
+    return target.length >= 3 && stripMedialAlefs(ctx.joined[i]) === stripMedialAlefs(target);
+  }
+
+  _describe(u, al, ctx, fm) {
+    const P = this.P, { W, start, type } = this.books, base = start[u], len = start[u + 1] - base, t = type[u], unit = this.books.unit(u);
+    const wt = this.wt[t], tw = ctx.tw[t], low = this.index.low, reading = t === 0 ? this._readingOf.get(u) || 0 : 0, free = ctx.free;
+    const cells = [], readings = [];
+    let E = 0, matched = 0, content = 0, run = 0, exactRun = 0, qir = null;
     let prev = null;
-    const tIds = this._tIds;
     for (const p of al.path) {
-      const tS = p.kind === 1 ? p.i - 1 : (p.kind >= 10 ? p.i - (p.kind - 10) + 1 : p.i);
-      const r = matchWordWithQiraat(tN[p.i], vN[p.j], unit.typeCode === 0 ? unit.unitId : "", voc[p.j]);
-      let q = p.kind === 1 ? 0.92 : (p.kind >= 10 ? 1 : (r.qual || (P.fix.variants ? wv5_variantQual(tN[p.i], vN[p.j]) : 0)));
-      if (q === 0 && p.j === 0 && P.fix.qul && tIds) q = this._qulQual(unit, tN, tIds, p.i);
-      cells.push({ tS, tE: p.i + 1, j: p.j, q, vocOverride: r.vocOverride });
+      const tS = p.kind === 1 ? p.i - 1 : (p.kind >= 10 ? p.i - (p.kind - 10) + 1 : p.i), v = W[base + p.j], heard = ctx.word[p.i];
+      let q = WV5_QUALITY[this._quality(heard, v, reading)], qiraah = null;
+      // a full match of two different words is a reading of the Quran
+      if (heard !== v && (q === 1 || Math.abs(ctx.tN[p.i].length - this.books.vocabulary.length(v)) > 3)) {
+        const r = matchWordWithQiraat(ctx.tN[p.i], this._word(v), t === 0 ? unit.unitId : "", "");
+        q = r.qual; qiraah = r.qiraah;
+      }
+      if (p.kind) q = p.kind === 1 ? 0.92 : 1;
+      if (q === 0 && p.j === 0 && P.fix.qul && this._isQul(u, ctx, p.i)) q = 0.9;
+      const cell = { tS, tE: p.i + 1, j: p.j, q };
+      cells.push(cell);
+      if (qiraah) readings.push([p.i, p.j]);
       if (q > 0) {
         matched++;
-        E += q * Math.min(wt[unit.wids[p.j]], tw[p.i]) * fm[p.i];
-        if (r.qiraah) qirCells++;
-        if (q >= 0.85 && !isLowSpecWord(vN[p.j])) content++;
-        if (r.qiraah && (qir === null || (QIRAAT_PRIORITY_RANK[r.qiraah] || 99) < (QIRAAT_PRIORITY_RANK[qir] || 99))) qir = r.qiraah;
+        E += q * Math.min(wt[v], tw[p.i]) * fm[p.i];
+        if (q >= 0.85 && !low[v]) content++;
+        if (qiraah && (qir === null || (QIRAAT_PRIORITY_RANK[qiraah] || 99) < (QIRAAT_PRIORITY_RANK[qir] || 99))) qir = qiraah;
         // v5: a run continues through ASR spelling variants (q >= runQ), not only exact words
         if (q >= P.runQ && prev && prev.q >= P.runQ && tS === prev.tE && p.j === prev.j + 1) run++; else run = 1;
         if (run > exactRun) exactRun = run;
       }
-      prev = cells[cells.length - 1];
+      prev = cell;
     }
     const segs = [], qsegs = [], gaps = [];
     let tS = cells[0].tS, qS = cells[0].j, pTE = cells[0].tE, pJ = cells[0].j;
     for (let k = 1; k < cells.length; k++) {
       const c = cells[k];
       let gapW = c.tS - pTE;
-      if (this._free && gapW > 0) for (let k = pTE; k < c.tS; k++) if (this._free[k]) gapW--;
+      if (free && gapW > 0) for (let k = pTE; k < c.tS; k++) if (free[k]) gapW--;
       if (gapW >= P.segmentGapMin) {
         segs.push([tS, pTE]); qsegs.push([qS, pJ + 1]); gaps.push([pTE, c.tS]);
         tS = c.tS; qS = c.j;
@@ -745,62 +681,38 @@ class WahyEngineV5 {
       pTE = c.tE; pJ = c.j;
     }
     segs.push([tS, pTE]); qsegs.push([qS, pJ + 1]);
-
-    const overrides = new Map();
-    for (const c of cells) if (c.vocOverride) overrides.set(c.j, c.vocOverride);
-    const canonicalSegments = qsegs.map(([qs, qe]) => {
-      const parts = [];
-      for (let j = qs; j < qe; j++) parts.push(overrides.get(j) || voc[j]);
-      return parts.join(" ");
-    });
-    const tokenSet = new Set();
-    for (const [s, e] of segs) for (let k = s; k < e; k++) tokenSet.add(k);
-    return {
-      unit, type: unit.sourceType, S: al.S - 0.6 * qirCells, E, matched, content, exactRun,
-      coverage: matched / Math.max(1, vN.length), qiraah: qir,
+    let ntok = 0;
+    for (const [s, e] of segs) ntok += e - s;
+    return new WV5Result({
+      unit, type: unit.sourceType, S: al.S - 0.6 * readings.length, E, matched, content, exactRun,
+      coverage: matched / Math.max(1, len), qiraah: qir,
       tStart: segs[0][0], tEnd: segs[segs.length - 1][1],
-      segments: segs, qSegments: qsegs, commentaryGaps: gaps, canonicalSegments,
-      tokenSet, ntok: tokenSet.size
-    };
+      segments: segs, qSegments: qsegs, commentaryGaps: gaps, ntok,
+    }, ctx, readings);
   }
 
   /* --------------------------------------------------------------- detect */
-  detect(transcript) {
-    const P = this.P;
-    const tokens = tokenizeText(transcript);
-    const n = tokens.length;
-    if (n < 2) return [];
-    const tN = tokens.map(t => t.norm);
-    const tIds = new Int32Array(n);
-    for (let i = 0; i < n; i++) { const id = this.vocab.get(tN[i]); tIds[i] = id === undefined ? -1 : id; }
-    const ctx = this._prepare(tN);
-    ctx.tIds = tIds;
-    this._free = ctx.free; this._muq = ctx.muq; this._tIds = tIds;
-    ctx.tw = [0, 1, 2].map(t => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = tIds[i] >= 0 ? this.wt[t][tIds[i]] : 99; return a; });
-    const clusters = this._clusters(tN, tIds);
+  detect(transcript) { return this._detect(tokenizeText(transcript)); }
 
-    const results = [];
-    const regionCount = new Int16Array(n);
+  _detect(tokens) {
+    const P = this.P, n = tokens.length, { type } = this.books;
+    if (n < 2) return [];
+    const ctx = this._contextOf(tokens), clusters = this._clusters(ctx);
+    const results = [], regionCount = new Int16Array(n);
     this.lastStats = { clusters: clusters.length, dp: 0, errors: 0 };
     for (const c of clusters) {
-      const mid = (c.i0 + c.i1) >> 1;
+      const mid = (c.i0 + c.i1) >> 1, t = type[c.ui];
       if (regionCount[mid] >= P.maxClustersPerRegion) continue;
       regionCount[mid]++;
-      const unit = this.unitList[c.ui];
       try {
-        const tw = ctx.tw[unit.typeCode];
-        const fmUse = unit.typeCode === 2 ? (ctx.fmNone || (ctx.fmNone = new Float32Array(n).fill(1))) : (unit.typeCode === 1 ? ctx.fmH : ctx.fm);
-        const al = this._align(unit, tN, tIds, fmUse, c, tw);
+        const fm = t === 2 ? ctx.fmNone : t === 1 ? ctx.fmH : ctx.fm;
         this.lastStats.dp++;
-        if (!al) continue;
-        const th = P.th[unit.sourceType];
-        if (al.S < th.cand * (unit.typeCode === 0 ? 0.35 : 0.55)) continue;
-        const r = this._describe(unit, al, tN, fmUse, tw);
-        results.push(r);
+        const al = this._align(c.ui, ctx, fm, c, P.th[WV5_TYPES[t]].cand * (t === 0 ? 0.35 : 0.55));
+        if (al) results.push(this._describe(c.ui, al, ctx, fm));
       } catch (e) { this.lastStats.errors++; this.lastError = e; }
     }
     this.lastResults = results;
-    try { return this._finalize(results, tokens, tN, ctx); }
+    try { return this._finalize(results, tokens, ctx.tN, ctx); }
     catch (e) { this.lastError = e; this.lastStats.errors++; return []; }   // never take the whole lecture down
   }
 
@@ -808,7 +720,7 @@ class WahyEngineV5 {
   /* thresholds for one candidate; a COMPLETE short verse is a far stronger claim than a fragment of the same score */
   _thr(t, cue) {
     const base = this.P.th[t.type];
-    if (t.type === "QURAN" && t.coverage >= 0.99 && t.unit.normWords.length >= 3 && t.unit.normWords.length <= 10) {
+    if (t.type === "QURAN" && t.coverage >= 0.99 && t.unit.length >= 3 && t.unit.length <= 10) {
       const c = this.P.completeVerse;
       return cue ? { cand: c.candCue, ver: c.verCue, amb: c.ambCue } : { cand: c.cand, ver: c.ver, amb: c.amb };
     }
@@ -830,19 +742,14 @@ class WahyEngineV5 {
   }
 
   /* 2 = near-certain hadith cue, 0 = none found here (the v3 cue list is checked by the caller) */
-  _hadithCueStrength(tN, tStart, tEnd) {
-    if (wv5_takhrijAfter(tN, tStart, tEnd)) return 2;
-    for (let p = Math.max(0, tStart - 8); p < tStart; p++) for (const c of WV5_STRONG_HADITH_CUES) if (wv5_seqAt(tN, p, c)) return 2;
+  _hadithCueStrength(ctx, tStart, tEnd) {
+    const { strong, said, takhrij, spoken } = ctx.signs;
+    // a takhrij within the 3 words after the span: «متفق عليه», «رواه البخاري / مسلم …», «أخرجه …» (review note 25).
+    // Also at the very end of the span: Riyad al-Salihin's text carries the takhrij, so its matches swallow it
+    for (let p = Math.max(tStart, tEnd - 3); p < Math.min(ctx.n - 1, tEnd + 3); p++) if (takhrij[p]) return 2;
+    for (let p = Math.max(0, tStart - 8); p < tStart; p++) if (strong[p]) return 2;
     // «قال رسول الله ﷺ» introducing the span: at most 3 non-honorific words between the cue and the span
-    const free = this._free;
-    for (let p = Math.max(0, tStart - 12); p < tStart; p++) {
-      for (const c of WV5_PROPHET_SAID) {
-        if (!wv5_seqAt(tN, p, c)) continue;
-        let between = 0;
-        for (let x = p + c.length; x < tStart; x++) if (!(free && free[x])) between++;
-        if (between <= 3) return 2;
-      }
-    }
+    for (let p = Math.max(0, tStart - 12); p < tStart; p++) if (said[p] && spoken[tStart] - spoken[Math.min(tStart, p + said[p])] <= 3) return 2;
     return 0;
   }
 
@@ -877,15 +784,17 @@ class WahyEngineV5 {
         for (let k = results.length - 1; k >= 0; k--) {
           const h = results[k];
           if (h.type !== "HADITH") continue;
-          const covered = new Set();
+          let covered = null, size = 0;
           for (const q of strongQ) {
-            let inside = 0; for (const t of q.tokenSet) if (h.tokenSet.has(t)) inside++;
-            if (inside / q.ntok < 0.9) continue;
-            let fresh = 0; for (const t of q.tokenSet) if (!covered.has(t)) fresh++;
+            if (q.tEnd <= h.tStart || q.tStart >= h.tEnd || wv5_common(q, h) / q.ntok < 0.9) continue;
+            covered ??= new Set();
+            let fresh = 0;
+            eachWord(q, t => { if (!covered.has(t)) fresh++; });
             if (fresh / q.ntok < 0.9) continue;
-            for (const t of q.tokenSet) covered.add(t);
+            eachWord(q, t => covered.add(t));
+            size = covered.size;
           }
-          if (covered.size / h.ntok >= P.quranCarrierShare) results.splice(k, 1);
+          if (size / h.ntok >= P.quranCarrierShare) results.splice(k, 1);
         }
       }
     }
@@ -895,16 +804,15 @@ class WahyEngineV5 {
     for (const r of results) {
       let placed = false;
       for (const g of groups) {
-        let ov = 0;
-        for (const k of r.tokenSet) if (g.mask.has(k)) ov++;
-        const frac = ov / Math.max(1, Math.min(r.ntok, g.top.ntok));
+        if (g.top.tEnd <= r.tStart || g.top.tStart >= r.tEnd) continue;
+        const frac = wv5_common(r, g.top) / Math.max(1, Math.min(r.ntok, g.top.ntok));
         if (frac >= 0.6) {
           if (r.type === g.top.type && r.S >= g.top.S - this._delta(g.top.S)) g.members.push(r); else g.losers.push(r);
           placed = true; break;
         }
         if (frac > 0.3) { g.losers.push(r); placed = true; break; }
       }
-      if (!placed) groups.push({ top: r, members: [r], losers: [], mask: r.tokenSet });
+      if (!placed) groups.push({ top: r, members: [r], losers: [] });
     }
 
     // v5 (YouTube fatwas review, youtube_fatwas/docs/ENGINE_REVIEW.md bug 1): where a hadith / dhikr cue is looked for.
@@ -929,10 +837,10 @@ class WahyEngineV5 {
       const v3cue = QuotationMatcherJS.prototype._hasCitationCue(tN, s, cueType, t.tEnd);
       if (!P.fix.cues) return v3cue;
       if (cueType === "QURAN") return v3cue || this._qawlCue(tN, t.tStart);
-      return this._hadithCueStrength(tN, s, t.tEnd) || v3cue;
+      return this._hadithCueStrength(ctx, s, t.tEnd) || v3cue;
     };
     // g.cue: 0 / false = none, true / 1 = cue, 2 = near-certain hadith cue (bigger bonus)
-    for (const g of groups) { g.cue = cueFor(g); g.bonus = 0; g.members = g.members.filter((m, k, arr) => arr.findIndex(x => x.unit === m.unit) === k); }
+    for (const g of groups) { g.cue = cueFor(g); g.bonus = 0; const seen = new Set(); g.members = g.members.filter(m => !seen.has(m.unit) && seen.add(m.unit)); }
 
     // surah-name mention in the 16 tokens before the quote selects among ambiguous verses
     for (const g of groups) {
@@ -969,7 +877,6 @@ class WahyEngineV5 {
     }
 
     this.lastGroups = groups;
-    this.lastGroups = groups;
     for (const g of groups) {
       g.members.sort((x, y) => y.S - x.S);
       const t0 = g.members[0] || g.top;
@@ -985,7 +892,7 @@ class WahyEngineV5 {
     {
       // v5 (review note 20): two consecutive ayat that are each a near miss support each other (الانفطار:10-11)
       const nearMiss = g => g.top.type === "QURAN" && !g.ev.pass && g.members.length === 1 && g.ev.S >= P.nearMiss * g.ev.th.cand &&
-        (g.ev.t0.unit.normWords.length <= 6 ? g.ev.t0.coverage >= 0.99 : g.ev.t0.coverage >= 0.6);
+        (g.ev.t0.unit.length <= 6 ? g.ev.t0.coverage >= 0.99 : g.ev.t0.coverage >= 0.6);
       if (P.fix.chain) {
         const qn = groups.filter(g => g.top.type === "QURAN" && g.members.length === 1).sort((x, y) => x.top.tStart - y.top.tStart);
         for (let k = 0; k + 1 < qn.length; k++) {
@@ -1006,15 +913,15 @@ class WahyEngineV5 {
             const u = this.units.get(`${un.surah}:${un.ayah + dir}`);
             if (!u) continue;
             if (groups.some(o => o.top.type === "QURAN" && o.members.some(m => m.unit === u) && o.top.tStart < g.top.tEnd + 6 && o.top.tEnd > g.top.tStart - 6)) continue;
-            const len = u.normWords.length;
+            const len = u.length;
             const c = dir > 0
               ? { i0: Math.max(0, g.top.tEnd - 1), i1: Math.min(n - 1, g.top.tEnd + len + 8), j0: 0, j1: len - 1 }
               : { i0: Math.max(0, g.top.tStart - len - 8), i1: Math.min(n - 1, g.top.tStart + 1), j0: 0, j1: len - 1 };
             if (c.i1 < c.i0) continue;
             let al = null, r = null;
             try {
-              al = this._align(u, tN, ctx.tIds, ctx.fm, { i0: c.i0 + 4, i1: c.i1 - 6, j0: c.j0 + 6, j1: c.j1 - 8 }, ctx.tw[0]);
-              if (al) r = this._describe(u, al, tN, ctx.fm, ctx.tw[0]);
+              al = this._align(u.idx, ctx, ctx.fm, { i0: c.i0 + 4, i1: c.i1 - 6, j0: c.j0 + 6, j1: c.j1 - 8 });
+              if (al) r = this._describe(u.idx, al, ctx, ctx.fm);
             } catch (e) { continue; }
             if (!r) continue;
             const adjacent = dir > 0 ? (r.tStart >= g.top.tEnd - 1 && r.tStart <= g.top.tEnd + 3) : (r.tEnd <= g.top.tStart + 1 && r.tEnd >= g.top.tStart - 3);
@@ -1023,10 +930,10 @@ class WahyEngineV5 {
             // from a near miss, the pair must carry the evidence of one accepted verse
             if (weak && (g.ev.S + r.S < P.th.QURAN.cand + P.continuityBonus || (len <= 6 && r.S < 4))) continue;
             let clash = false;
-            for (const o of groups) { if (!o.ev || !o.ev.pass) continue; let ov = 0; for (const k of r.tokenSet) if (o.mask.has(k)) ov++; if (ov / r.ntok > 0.3) { clash = true; break; } }
+            for (const o of groups) if (o.ev && o.ev.pass && wv5_common(r, o.top) / r.ntok > 0.3) { clash = true; break; }
             if (clash) continue;
             r.adj = r.S;
-            const ng = { top: r, members: [r], losers: [], mask: r.tokenSet, cue: false, bonus: P.continuityBonus, chained: true };
+            const ng = { top: r, members: [r], losers: [], cue: false, bonus: P.continuityBonus, chained: true };
             ng.ev = { t0: r, th: this._thr(r, false), S: r.S + P.continuityBonus, pass: true, rescued: true, rescueVerified: !weak && (g.ev.rescued ? g.ev.rescueVerified : g.ev.S >= g.ev.th.ver) };
             if (weak) { Object.assign(g.ev, { pass: true, rescued: true, rescueVerified: false }); g.chained = true; }
             groups.push(ng); fresh.push(ng);
@@ -1101,8 +1008,7 @@ class WahyEngineV5 {
         for (const l of g.losers) {
           if (l.type !== "QURAN") continue;
           if (l.matched < 5 || l.S < P.th.QURAN.ver) continue;
-          let inside = 0; for (const k of l.tokenSet) if (g.mask.has(k)) inside++;
-          if (inside / l.ntok < 0.9) continue;
+          if (wv5_common(l, g.top) / l.ntok < 0.9) continue;
           const qs = l.qSegments[0], ts = l.segments[0];
           emb.push({ tStart: l.tStart, tEnd: l.tEnd, qStart: qs[0], qEnd: qs[1], unitId: l.unit.unitId, displayRef: l.unit.displayRef, canonical: l.canonicalSegments.join(" ") });
         }
@@ -1150,7 +1056,7 @@ class WahyEngineV5 {
   _trimParenthetical(d, tokens) {
     const free = this._free, unit = this.units.get(d.unitId);
     if (!free || d.segments.length === 0) return d;
-    const vfree = unit && unit.freeMask;
+    const vfree = unit && this.index.aside.subarray(this.books.start[unit.idx], this.books.start[unit.idx + 1]);
     let [s0, e0] = d.segments[0], [q0, qe0] = d.qSegments[0];
     let k = 0;
     while (s0 + k < e0 - 1 && s0 + k > 0 && free[s0 + k] && free[s0 + k - 1]) k++;
@@ -1202,17 +1108,16 @@ class WahyEngineV5 {
             try {
               // up to 6 words around the finding, never back into the neighbour; the same ayah continues after (before)
               // the part of it the neighbour already matched
-              const len = u.normWords.length, nq = nb.ev.t0.qSegments;
+              const len = u.length, nq = nb.ev.t0.qSegments;
               const lo = d < 0 ? Math.max(t0.tStart - 6, nb.ev.t0.tEnd) : t0.tStart - 6;
               const hi = d > 0 ? Math.min(t0.tEnd + 5, nb.ev.t0.tStart - 1) : t0.tEnd + 5;
               const jlo = u === nu && d < 0 ? nq[nq.length - 1][1] : 0, jhi = u === nu && d > 0 ? nq[0][0] - 1 : len - 1;
               if (jhi < jlo || hi < lo) continue;
-              const al = this._align(u, tN, ctx.tIds, ctx.fm, { i0: lo + 4, i1: hi - 6, j0: jlo + 6, j1: jhi - 8 }, ctx.tw[0]);
-              if (al) x = this._describe(u, al, tN, ctx.fm, ctx.tw[0]);
+              const al = this._align(u.idx, ctx, ctx.fm, { i0: lo + 4, i1: hi - 6, j0: jlo + 6, j1: jhi - 8 });
+              if (al) x = this._describe(u.idx, al, ctx, ctx.fm);
             } catch (e) { x = null; }
             if (!x) continue;
-            let ov = 0; for (const t of t0.tokenSet) if (x.tokenSet.has(t)) ov++;
-            if (ov / t0.ntok >= 0.8 && x.S >= t0.S - this._delta(t0.S)) { r = x; break; }
+            if (wv5_common(t0, x) / t0.ntok >= 0.8 && x.S >= t0.S - this._delta(t0.S)) { r = x; break; }
           }
         }
         if (!r || r.S < t0.S - this._delta(t0.S)) continue;
@@ -1229,10 +1134,10 @@ class WahyEngineV5 {
     const P = this.P, unit = t.unit, cue = g.cue;
     if (unit.isOutsideCorpus) return t.matched >= 4;
     if (t.type === "QURAN") {
-      if (unit.normWords.length === 1) return cue && t.matched >= 1;
+      if (unit.length === 1) return cue && t.matched >= 1;
       // v5: a complete 2-word ayah of rare words passes without a cue (review note 17: طه:41 «واصطنعتك لنفسي»)
-      if (unit.normWords.length <= 2) return t.coverage >= 0.99 && (cue || (P.fix.short && S >= P.shortNoCue));
-      const shortVerse = unit.normWords.length <= 4;
+      if (unit.length <= 2) return t.coverage >= 0.99 && (cue || (P.fix.short && S >= P.shortNoCue));
+      const shortVerse = unit.length <= 4;
       if (shortVerse) return t.coverage >= 0.99 && (cue || t.content >= P.guard.shortContent);
       if (t.matched < P.guard.quranMatched || t.content < P.guard.quranContent) return false;
       return true;

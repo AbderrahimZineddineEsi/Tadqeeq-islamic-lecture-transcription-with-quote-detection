@@ -5,38 +5,42 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { WordTable, sortedBy, type Arrays } from "./numbers.ts";
 
 export const MODEL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../models/v6");
 const MAX_COST = 10.5; // nats: no single word may prove a quote alone
-const PAIR = 4194304;  // word ids stay below this
 
 export class Speech {
-  private ids = new Map<string, number>();
-  private counts: Uint32Array;
-  private followers: Uint32Array;   // how many different words were seen after each word
-  private pairs = new Map<number, number>();
-  private total = 0;
-  private verses = new Map<string, [number, number]>();
+  private readonly words: WordTable;
+  private readonly counts: Uint32Array;
+  private readonly followers: Uint32Array;   // how many different words were seen after each word
+  private readonly pairAt: Int32Array;       // word -> its pairs; one more at the end
+  private readonly pairWord: Int32Array;     // pair -> the second word, sorted within the first
+  private readonly pairCount: Uint32Array;
+  private readonly total: number;
+  private readonly phrases: WordTable;       // «two words» or «three more words» of the Quran
+  private readonly phraseCounts: Uint32Array;   // phrase -> written as a verse, written plainly
 
-  constructor(file = path.join(MODEL_DIR, "speech.bin.gz")) {
-    const raw = gunzipSync(fs.readFileSync(file));
-    const headLength = raw.readUInt32LE(0);
-    const head = JSON.parse(raw.subarray(4, 4 + headLength).toString("utf8"));
-    const body = raw.buffer.slice(raw.byteOffset + 4 + headLength, raw.byteOffset + raw.length);
-    const n: number = head.words.length, m: number = head.pairs;
-    head.words.forEach((w: string, i: number) => this.ids.set(w, i));
-    this.counts = new Uint32Array(body, 0, n);
-    this.followers = new Uint32Array(body, 4 * n, n);
-    const a = new Uint32Array(body, 8 * n, m), b = new Uint32Array(body, 8 * n + 4 * m, m), c = new Uint32Array(body, 8 * n + 8 * m, m);
-    for (let k = 0; k < m; k++) this.pairs.set(a[k] * PAIR + b[k], c[k]);
-    this.total = head.tokens;
-    head.verses.forEach((v: [string, number, number]) => this.verses.set(v[0], [v[1], v[2]]));
+  /** Reads the model file, or takes the arrays of a saved index. */
+  constructor(from: string | Arrays = path.join(MODEL_DIR, "speech.bin.gz")) {
+    const a: any = typeof from === "string" ? readModel(from) : from;
+    this.words = new WordTable(a, "speech"); this.phrases = new WordTable(a, "phrase");
+    this.counts = a.speechCounts; this.followers = a.speechFollowers; this.pairAt = a.speechPairAt; this.pairWord = a.speechPairWord;
+    this.pairCount = a.speechPairCount; this.phraseCounts = a.phraseCounts; this.total = a.speechTotal[0];
+  }
+
+  arrays(): Arrays {
+    return {
+      ...this.words.arrays("speech"), ...this.phrases.arrays("phrase"), speechCounts: this.counts, speechFollowers: this.followers,
+      speechPairAt: this.pairAt, speechPairWord: this.pairWord, speechPairCount: this.pairCount, phraseCounts: this.phraseCounts,
+      speechTotal: Float64Array.of(this.total),
+    };
   }
 
   /** Cost of a word alone, in nats: high = rare in ordinary speech. */
   wordCost(word: string): number {
-    const id = this.ids.get(word);
-    return Math.min(MAX_COST, -Math.log(((id === undefined ? 0 : this.counts[id]) + 0.3) / (this.total + 1e5)));
+    const id = this.words.find(word);
+    return Math.min(MAX_COST, -Math.log(((id < 0 ? 0 : this.counts[id]) + 0.3) / (this.total + 1e5)));
   }
 
   /** Cost of each word given the one before it. A quote made of common words still stands out: «يد الله مع الجماعة»
@@ -45,12 +49,12 @@ export class Speech {
     const out = new Float32Array(words.length);
     let previous = -1;
     for (let i = 0; i < words.length; i++) {
-      const id = this.ids.get(words[i]) ?? -1;
+      const id = this.words.find(words[i]);
       const alone = ((id < 0 ? 0 : this.counts[id]) + 0.3) / (this.total + 1e5);
       let p = alone;
       if (previous >= 0 && id >= 0) {
         const count = this.counts[previous], trust = count / (count + this.followers[previous] + 3);
-        p = trust * (this.pairs.get(previous * PAIR + id) ?? 0) / Math.max(1, count) + (1 - trust) * alone;
+        p = trust * this.timesTogether(previous, id) / Math.max(1, count) + (1 - trust) * alone;
       }
       out[i] = Math.min(MAX_COST, -Math.log(p));
       previous = id;
@@ -58,8 +62,38 @@ export class Speech {
     return out;
   }
 
+  private timesTogether(a: number, b: number): number {
+    for (let from = this.pairAt[a], to = this.pairAt[a + 1] - 1; from <= to;) {
+      const mid = (from + to) >> 1, w = this.pairWord[mid];
+      if (w === b) return this.pairCount[mid];
+      if (w < b) from = mid + 1; else to = mid - 1;
+    }
+    return 0;
+  }
+
   /** [times written as a verse, times written plainly] for two or three neighbouring words of the Quran. */
   asVerse(...phrase: string[]): [number, number] {
-    return this.verses.get(phrase.join(" ")) ?? [0, 0];
+    const id = this.phrases.find(phrase.join(" "));
+    return id < 0 ? [0, 0] : [this.phraseCounts[2 * id], this.phraseCounts[2 * id + 1]];
   }
+}
+
+function readModel(file: string): Arrays {
+  const raw = gunzipSync(fs.readFileSync(file));
+  const headLength = raw.readUInt32LE(0);
+  const head = JSON.parse(raw.subarray(4, 4 + headLength).toString("utf8"));
+  const body = raw.buffer.slice(raw.byteOffset + 4 + headLength, raw.byteOffset + raw.length);
+  const n: number = head.words.length, m: number = head.pairs, words = new WordTable(), phrases = new WordTable();
+  for (const w of head.words) words.add(w);
+  const a = new Uint32Array(body, 8 * n, m), b = new Uint32Array(body, 8 * n + 4 * m, m), c = new Uint32Array(body, 8 * n + 8 * m, m);
+  const order = sortedBy(sortedBy(Int32Array.from(a, (_, k) => k), (k) => b[k], n), (k) => a[k], n), pairAt = new Int32Array(n + 1);
+  for (let k = 0; k < m; k++) pairAt[a[k] + 1]++;
+  for (let w = 0; w < n; w++) pairAt[w + 1] += pairAt[w];
+  const phraseCounts = new Uint32Array(2 * head.verses.length);
+  for (const [text, asVerse, plain] of head.verses) phraseCounts.set([asVerse, plain], 2 * phrases.add(text));
+  return {
+    ...words.arrays("speech"), ...phrases.arrays("phrase"), speechCounts: new Uint32Array(body, 0, n), speechFollowers: new Uint32Array(body, 4 * n, n),
+    speechPairAt: pairAt, speechPairWord: order.map((k) => b[k]), speechPairCount: Uint32Array.from(order, (k) => c[k]), phraseCounts,
+    speechTotal: Float64Array.of(head.tokens),
+  };
 }

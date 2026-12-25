@@ -5,10 +5,13 @@
 // Aligning: each cluster is compared word by word, allowing gaps, wrong words and asides. A word that matches earns
 // what it would have cost in ordinary speech (v6-speech.ts), so the score says how much better "he is quoting this
 // text" explains the words than "he is just talking".
-import { introductions, letterDistance, sound, soundKey, withoutHonorifics } from "./v6-words.ts";
+import { Books, QURAN } from "./books.ts";
+import { WordTable, textsAt } from "./numbers.ts";
+import { KEY, LETTERS, PAIRS, PAIR_BUCKETS, PLACE, SIZE, SKIP, buildFinderIndex, pairHash, putLooks, textsOf, versesWith, type FinderIndex, type Texts } from "./v6-index.ts";
+import { introductions, letterDistance, soundKey, withoutHonorifics } from "./v6-words.ts";
 import type { Speech } from "./v6-speech.ts";
 
-/** What the finder needs of a corpus unit (engine v5's units have these). */
+/** A text given by its words, for a finder without books. */
 export interface TextUnit { sourceType: string; unitId: string; normWords: string[] }
 
 export interface Proposal {
@@ -21,7 +24,6 @@ export interface Proposal {
 
 const WINDOW = 1600, OVERLAP = 200;      // tokens; a long lecture costs time, not memory
 const OPTIONS = { minRaw: 11, maxHits: 2500, minCluster: 8, perPlace: 10, copies: 5, rareWord: 9, rareHomes: 12, gapOpen: 1.4, gapNext: 0.75, mismatch: 2.2, hole: 2.5, spokenHole: 4, bookHole: 0.5 };
-const BUCKETS = 1 << 22;
 
 /** One matched word pair of an alignment, with the hole before it. */
 interface Step { t: number; j: number; gain: number; earned: number; exact: boolean; content: boolean; gaps: number; mismatches: number; lost: number }
@@ -33,77 +35,50 @@ interface Place { unit: number; from: number; to: number; dMin: number; dMax: nu
 interface Cluster extends Place { d: number; last: number; mass: number }
 
 export class Finder {
-  private words: string[] = [];
-  private ids = new Map<string, number>();
-  private keyIds = new Map<string, number>();
-  private keyOf: number[] = [];          // word id -> sound key id
-  private letters: number[] = [];        // word id -> bit set of its letters, a quick "cannot be alike" test
-  private cost: number[] = [];           // word id -> cost alone
-  private W: Int32Array; private K: Int32Array; private U: Int32Array; private J: Int32Array; private start: Int32Array;
-  private bucketStart: Uint32Array; private bucket: Int32Array;
-  private seenKey = new Float64Array(1 << 20).fill(-1); private seenCost = new Float32Array(1 << 20);
+  // The books as numbers (v6-index.ts). A word of the books has its number there, other spoken words get the next ones
+  private texts: Texts;
+  private index: FinderIndex;
+  private sounds: WordTable;             // sound keys of the books' words
+  private others = new WordTable();
+  private looks: Int32Array;             // word id -> its letters and its sound key, see putLooks(); the key is -1 when no book has a word of this sound
+  private cost: Float64Array;            // word id -> cost alone
+  private W: Int32Array; private J: Uint16Array | Int32Array; private start: Int32Array;
+  private seenKey = new Float64Array(1 << 18).fill(-1); private seenCost = new Float32Array(1 << 18);
   private back = new Uint8Array(4e6); private row = new Float32Array(4000); private col = new Float32Array(4000);
-  private rareAt = new Map<number, number[]>();    // sound key id -> places of rare words in the Quran
-  private verseAt = new Map<string, number[]>();   // three words of the Quran -> unit, word, unit, word, ...
+  // the words of the text in one alignment, see putLooks(), and how many letters of each may change
+  private sets = new Int32Array(4000); private twos = new Int32Array(4000); private keys = new Int32Array(4000); private sizes = new Int32Array(4000); private most = new Int32Array(4000);
+  // what they earn against one spoken word and with which step, and the few that match
+  private earns = new Float64Array(4000).fill(-OPTIONS.mismatch); private kind = new Uint8Array(4000).fill(4); private same = new Int32Array(4000);
+  private rowFrom = new Int32Array(WINDOW + 2); private rowTo = new Int32Array(WINDOW + 2);      // row -> its first and last cell that was looked at
+  private hits = { next: new Int32Array(1 << 14), d: new Int32Array(1 << 14), t: new Int32Array(1 << 14) };
+  private hitsOf: { first: Int32Array; last: Int32Array; mass: Float64Array };       // text -> its chain of hits
+  private blocks: Int32Array;            // see textsAt()
 
   private v7: boolean;
-  private units: TextUnit[];
   private speech: Speech;
 
   /** v7 = the wider search: copies of one hadith share a seat, rare words of verses, a second look beside a cluster. */
-  constructor(units: TextUnit[], speech: Speech, v7 = false) {
+  constructor(units: Books | TextUnit[], speech: Speech, v7 = false) {
     this.v7 = v7;
-    this.units = units; this.speech = speech;
-    const kept = units.map((u) => withoutHonorifics(u.normWords));
-    const total = kept.reduce((n, k) => n + k.length, 0);
-    this.W = new Int32Array(total); this.K = new Int32Array(total); this.U = new Int32Array(total); this.J = new Int32Array(total);
-    this.start = new Int32Array(units.length + 1);
-    let p = 0;
-    units.forEach((u, ui) => {
-      this.start[ui] = p;
-      for (const j of kept[ui]) {
-        const id = this.wordId(u.normWords[j]);
-        this.W[p] = id; this.K[p] = this.keyOf[id]; this.U[p] = ui; this.J[p] = j;
-        if (this.v7 && u.sourceType === "QURAN" && this.cost[id] >= OPTIONS.rareWord) {
-          const at = this.rareAt.get(this.K[p]);
-          if (at) at.push(p); else this.rareAt.set(this.K[p], [p]);
-        }
-        p++;
-      }
-      if (u.sourceType === "QURAN") {
-        for (let j = 0; j + 2 < u.normWords.length; j++) {
-          const key = u.normWords.slice(j, j + 3).join(" ");
-          const at = this.verseAt.get(key);
-          if (at) at.push(ui, j); else this.verseAt.set(key, [ui, j]);
-        }
-      }
-    });
-    this.start[units.length] = p;
-    // word pairs by sound key: counted first, then filled (one flat array instead of millions of small ones)
-    const { K, U } = this;
-    const count = new Uint32Array(BUCKETS + 1);
-    const each = (f: (h: number, i: number) => void) => {
-      for (let i = 0; i < total; i++) {
-        if (i + 1 < total && U[i + 1] === U[i]) f(bucketOf(K[i], K[i + 1], 0), i);
-        if (i + 2 < total && U[i + 2] === U[i]) f(bucketOf(K[i], K[i + 2], 1), i);
-      }
-    };
-    each((h) => { count[h + 1]++; });
-    for (let h = 0; h < BUCKETS; h++) count[h + 1] += count[h];
-    this.bucket = new Int32Array(count[BUCKETS]);
-    const next = count.slice(0, BUCKETS);
-    each((h, i) => { this.bucket[next[h]++] = i; });
-    this.bucketStart = count;
+    this.speech = speech; this.texts = units instanceof Books ? units : textsOf(units);
+    const make = () => buildFinderIndex(this.texts, speech, OPTIONS.maxHits, OPTIONS.rareWord);
+    const index = this.index = units instanceof Books ? units.index("v6 finder", make) : make(), count = this.texts.count;
+    this.sounds = new WordTable(index, "key");
+    this.W = index.keptWord; this.J = index.keptAt; this.start = index.keptStart;
+    // with room for the spoken words that no book has
+    this.looks = longer(index.looks); this.cost = longer(index.cost);
+    this.blocks = textsAt(this.texts.start);
+    this.hitsOf = { first: new Int32Array(count).fill(-1), last: new Int32Array(count), mass: new Float64Array(count) };
   }
 
   propose(tokens: string[]): Proposal[] {
-    const out: Proposal[] = [];
+    const out: Proposal[] = [], ofUnit = new Map<number, number[]>();     // unit -> its places in `out`
     for (let from = 0; ; from += WINDOW - OVERLAP) {
       const part = tokens.slice(from, from + WINDOW);
       for (const x of [...this.byPairs(part), ...this.byVerse(part)]) {
         for (const c of x.pairs) c[0] += from;
-        const twin = out.findIndex((y) => y.unit === x.unit && y.pairs[0][0] <= last(x)[0] && x.pairs[0][0] <= last(y)[0]);
-        if (twin < 0) out.push(x); else out[twin] = joined(out[twin], x);
+        const known = ofUnit.get(x.unit) ?? [], twin = known.find((k) => out[k].pairs[0][0] <= last(x)[0] && x.pairs[0][0] <= last(out[k])[0]);
+        if (twin === undefined) { known.push(out.length); ofUnit.set(x.unit, known); out.push(x); } else out[twin] = joined(out[twin], x);
       }
       if (from + WINDOW >= tokens.length) return out;
     }
@@ -132,66 +107,76 @@ export class Finder {
   }
 
   private wordId(w: string): number {
-    let id = this.ids.get(w);
-    if (id === undefined) {
-      id = this.words.length;
-      this.ids.set(w, id); this.words.push(w);
-      const key = soundKey(w);
-      let k = this.keyIds.get(key);
-      if (k === undefined) this.keyIds.set(key, (k = this.keyIds.size));
-      this.keyOf.push(k);
-      let bits = 0;
-      for (const c of w) bits |= 1 << (sound(c).charCodeAt(0) % 31);
-      this.letters.push(bits); this.cost.push(this.speech.wordCost(w));
-    }
+    const V = this.texts.vocabulary.size, known = this.texts.vocabulary.find(w), size = this.others.size;
+    if (known >= 0) return known;
+    const id = V + this.others.add(w);
+    if (this.others.size === size) return id;
+    if (4 * id === this.looks.length) this.looks = longer(this.looks);
+    if (id === this.cost.length) this.cost = longer(this.cost);
+    putLooks(this.looks, id, w, this.sounds.find(soundKey(w))); this.cost[id] = this.speech.wordCost(w);
     return id;
   }
 
+  private word(id: number): string { const V = this.texts.vocabulary.size; return id < V ? this.texts.vocabulary.at(id) : this.others.at(id - V); }
+  private keyOf(id: number): number { return this.looks[4 * id + KEY]; }
+  private isQuran(unit: number): boolean { return this.texts.type[unit] === QURAN; }
+
   /** What it costs to believe that word `a` was heard where the book has `b`; -1 = they are different words. */
   private misheard(a: number, b: number): number {
-    let differ = this.letters[a] ^ this.letters[b], n = 0;
-    while (differ) { differ &= differ - 1; if (++n > 5) return -1; }
-    const key = a * 2097152 + b, slot = (Math.imul(a, 0x9E3779B1) ^ Math.imul(b, 0x85EBCA6B)) >>> 12;
+    const key = a * 2097152 + b, slot = (Math.imul(a, 0x9E3779B1) ^ Math.imul(b, 0x85EBCA6B)) >>> 14;
     if (this.seenKey[slot] === key) return this.seenCost[slot];
-    const x = this.words[a], y = this.words[b], short = Math.min(x.length, y.length);
-    let cost = -1;
-    if (this.keyOf[a] === this.keyOf[b] && short >= 2) cost = Math.abs(x.length - y.length) > 2 ? 2 : 1;
-    else if (short >= 3 && x !== "الله" && y !== "الله") {
-      const max = short >= 7 ? 2.5 : short >= 5 ? 2 : 1, d = letterDistance(x, y, max);
-      if (d <= max) cost = (short <= 3 ? 2.5 : 1) + d * 1.3;
-    }
-    this.seenKey[slot] = key; this.seenCost[slot] = cost;
-    return cost;
+    this.seenKey[slot] = key; this.seenCost[slot] = this.compareLetters(this.word(a), this.word(b), this.keyOf(a) === this.keyOf(b));
+    return this.seenCost[slot];
+  }
+
+  private compareLetters(x: string, y: string, sameSound: boolean): number {
+    const short = Math.min(x.length, y.length);
+    if (sameSound && short >= 2) return Math.abs(x.length - y.length) > 2 ? 2 : 1;
+    if (short < 3 || x === "الله" || y === "الله") return -1;
+    const max = short >= 7 ? 2.5 : short >= 5 ? 2 : 1, d = letterDistance(x, y, max);
+    return d <= max ? (short <= 3 ? 2.5 : 1) + d * 1.3 : -1;
   }
 
   private byPairs(tokens: string[]): Proposal[] {
     const keep = withoutHonorifics(tokens), n = keep.length;
     if (n < 2) return [];
-    const spoken = keep.map((i) => tokens[i]), T = spoken.map((w) => this.wordId(w)), S = T.map((id) => this.keyOf[id]);
+    const spoken = keep.map((i) => tokens[i]), T = spoken.map((w) => this.wordId(w)), S = T.map((id) => this.keyOf(id));
     const costs = this.earnings(spoken);
-    const hits: number[] = [];           // place in the corpus minus place in speech, unit, first token, last token
+    const { pairAt, pairs, keptBlocks } = this.index, { start, W, looks } = this, { first, last: latest, mass: most } = this.hitsOf;
+    let hits = this.hits, H = 0;         // a hit: place in the corpus minus place in speech, and 2 x first token, + 1 when a token was skipped
+    first.fill(-1);
+    // the hits of a unit are a chain in the order of speech; `most` is more than all its clusters together can weigh
     const look = (t: number, step: number) => {
+      const a = S[t], b = S[t + step], weight = Math.min(9, costs[t]) + Math.min(9, costs[t + step]) + (step > 1 ? Math.min(9, costs[t + 1]) : 0);
+      if (a < 0 || b < 0) return;
       for (let skip = 0; skip < 2; skip++) {
-        const h = bucketOf(S[t], S[t + step], skip), a = this.bucketStart[h], b = this.bucketStart[h + 1];
-        if (b - a > OPTIONS.maxHits) continue;
-        for (let q = a; q < b; q++) {
-          const p = this.bucket[q];
-          if (this.K[p] === S[t] && this.K[p + 1 + skip] === S[t + step]) hits.push(p - t, this.U[p], t, t + step);
+        const h = pairHash(a, b, skip) & (PAIR_BUCKETS - 1), end = pairAt[h + 1];
+        for (let q = pairAt[h]; q < end; q++) {
+          const head = pairs[q], at = head & PLACE;
+          const same = Number((head & SKIP) !== 0) === skip && looks[4 * W[at] + KEY] === a && looks[4 * W[at + 1 + skip] + KEY] === b;
+          for (; ; q++) {
+            if (same) {
+              const p = pairs[q] & PLACE;
+              let u = keptBlocks[p >> 5];
+              while (start[u + 1] <= p) u++;
+              if (H === hits.d.length) hits = this.hits = { next: longer(hits.next, 2 * H), d: longer(hits.d, 2 * H), t: longer(hits.t, 2 * H) };
+              hits.d[H] = p - t; hits.t[H] = 2 * t + step - 1; hits.next[H] = -1;
+              if (first[u] < 0) { first[u] = H; most[u] = weight; } else { hits.next[latest[u]] = H; most[u] += weight; }
+              latest[u] = H++;
+            }
+            if (q + 1 === end || pairs[q + 1] < 0) break;      // the next one begins another pair of sounds
+          }
+          if (same) break;
         }
       }
     };
     for (let t = 0; t + 1 < n; t++) { look(t, 1); if (t + 2 < n) look(t, 2); }
 
-    const H = hits.length / 4, order = new Float64Array(H);
-    const span = 2 ** Math.ceil(Math.log2(H + 1));
-    for (let i = 0; i < H; i++) order[i] = (hits[i * 4 + 1] * n + hits[i * 4 + 2]) * span + i;
-    order.sort();
     const clusters: Cluster[] = [];
-    let open: Cluster[] = [], unit = -1;
+    let open: Cluster[] = [];
     const close = () => { for (const c of open) if (c.mass >= OPTIONS.minCluster) clusters.push(c); if (open.length) open = []; };
-    for (let q = 0; q < H; q++) {
-      const i = (order[q] % span) * 4, d = hits[i], u = hits[i + 1], t = hits[i + 2], e = hits[i + 3];
-      if (u !== unit) { close(); unit = u; }
+    for (let u = 0; u < first.length; u++) for (let q = most[u] < OPTIONS.minCluster - 1e-6 ? -1 : first[u]; q >= 0; q = hits.next[q]) {
+      const d = hits.d[q], t = hits.t[q] >> 1, e = t + 1 + (hits.t[q] & 1);
       let c = open.find((x) => Math.abs(x.d - d) <= 10 && t - x.to <= 18);
       if (!c) open.push((c = { unit: u, d, from: t, to: e, dMin: d, dMax: d, last: -1, mass: 0 }));
       c.d = d; c.dMin = Math.min(c.dMin, d); c.dMax = Math.max(c.dMax, d);
@@ -200,8 +185,8 @@ export class Finder {
         if (e > c.last) c.mass += Math.min(9, costs[e]);
       } else for (let z = Math.max(c.last + 1, t); z <= e; z += Math.max(1, e - t)) c.mass += Math.min(9, costs[z]); // also counts a skipped word
       c.last = Math.max(c.last, e); c.to = Math.max(c.to, e);
+      if (hits.next[q] < 0) close();
     }
-    close();
     if (this.v7) for (const c of this.byRareWord(T, S, clusters)) clusters.push(c);
     // the strongest clusters of every place in speech; the Quran and the hadiths do not compete for the same seats
     clusters.sort((a, b) => b.mass - a.mass);
@@ -211,7 +196,7 @@ export class Finder {
       // the same hadith stands in many books: its copies share one seat, or they would push every other text out
       const words = (c.from * n + c.to) * 1024 + Math.min(1023, Math.round(c.mass * 4)), copy = this.v7 ? copies.get(words) ?? 0 : 0;
       if (copy >= OPTIONS.copies) continue;
-      const taken = seats[this.units[c.unit].sourceType === "QURAN" ? 0 : 1], full = OPTIONS.perPlace;
+      const taken = seats[this.isQuran(c.unit) ? 0 : 1], full = OPTIONS.perPlace;
       if (taken[(c.from + c.to) >> 1] >= full && taken[c.from] >= full && taken[c.to] >= full) continue;
       copies.set(words, copy + 1);
       if (!copy) for (let t = c.from; t <= c.to; t++) taken[t]++;
@@ -223,14 +208,16 @@ export class Finder {
   /** A verse of which only one word was heard well enough to be looked up: a rare word that few verses have is reason
    *  enough to compare them. The comparison itself still needs a second word. */
   private byRareWord(T: number[], S: number[], clusters: Cluster[]): Cluster[] {
-    const known = new Set<number>(), n = T.length, out: Cluster[] = [];
-    for (const c of clusters) if (this.units[c.unit].sourceType === "QURAN") for (let t = c.from; t <= c.to; t++) known.add(c.unit * n + t);
+    const known = new Set<number>(), n = T.length, out: Cluster[] = [], { rareAt, rare, keptBlocks } = this.index;
+    for (const c of clusters) if (this.isQuran(c.unit)) for (let t = c.from; t <= c.to; t++) known.add(c.unit * n + t);
     for (let t = 0; t < n; t++) {
-      if (this.cost[T[t]] < OPTIONS.rareWord) continue;
-      const at = this.rareAt.get(S[t]);
-      if (!at || at.length > OPTIONS.rareHomes) continue;
-      for (const p of at) {
-        const unit = this.U[p], d = p - t;
+      if (this.cost[T[t]] < OPTIONS.rareWord || S[t] < 0) continue;
+      const from = rareAt[S[t]], to = rareAt[S[t] + 1];
+      if (to - from > OPTIONS.rareHomes) continue;
+      for (const p of rare.subarray(from, to)) {
+        let unit = keptBlocks[p >> 5];
+        while (this.start[unit + 1] <= p) unit++;
+        const d = p - t;
         if (!known.has(unit * n + t)) out.push({ unit, d, from: t, to: t, dMin: d, dMax: d, last: t, mass: 0 });
       }
     }
@@ -241,6 +228,7 @@ export class Finder {
    *  the comparison left on either side are compared again by themselves. */
   private withRepeats(c: Place, T: number[], costs: Float32Array, keep: number[], lo = 0, hi = T.length - 1): Proposal[] {
     const found = this.align(c, T, costs, keep, lo, hi);
+    if (found === NOTHING) return found;       // a part of these words cannot do better
     // The comparison looks at 14 words more on either side and keeps the best agreement only. When that lies beside the
     // cluster (even one rare word, which proves nothing alone), the words of the cluster are compared by themselves.
     if (this.v7 && c.to - c.from < 40 && !found.some((x) => x.pairs[0][0] <= keep[c.to] && last(x)[0] >= keep[c.from])) {
@@ -254,39 +242,61 @@ export class Finder {
   }
 
   private align(c: Place, T: number[], costs: Float32Array, keep: number[], lo = 0, hi = T.length - 1): Proposal[] {
-    const { W, back, row: H, col: F, cost } = this, O = OPTIONS;
+    const { W, back, row: H, col: F, cost, looks, sets, twos, keys, sizes, most, earns, kind, same, rowFrom, rowTo } = this, O = OPTIONS;
     const a = Math.max(lo, c.from - 14), b = Math.min(hi, c.to + 14);
     const ja = Math.max(this.start[c.unit], a + c.dMin - 6), jb = Math.min(this.start[c.unit + 1] - 1, b + c.dMax + 6);
     const nt = b - a + 1, nj = jb - ja + 1, w = nj + 1;
     if (nj < 2 || w > H.length || (nt + 1) * w > back.length) return [];
-    for (let j = 0; j <= nj; j++) { H[j] = 0; F[j] = -1e9; back[j] = 0; }
-    let best = 0, bi = 0, bj = 0;
+    for (let j = 0; j <= nj; j++) { H[j] = 0; F[j] = -1e9; }
+    for (let j = 1; j <= nj; j++) {
+      const at = 4 * W[ja + j - 1];
+      sets[j] = looks[at + LETTERS]; twos[j] = looks[at + PAIRS]; keys[j] = looks[at + KEY]; sizes[j] = looks[at + SIZE]; most[j] = sizes[j] < 5 ? 2 : 4;
+    }
+    let best = 0, bi = 0, bj = 0, first = w, final = 0;      // first, final: the columns above zero in the row before
     for (let i = 1; i <= nt; i++) {
       const id = T[a + i - 1], earned = costs[a + i - 1], line = i * w;
-      let E = -1e9, diagonal = H[0], left = 0;
-      back[line] = 0;
+      // What the words of the text earn against this one: a mismatch, but for the few in `alike`. Only the cells that a
+      // gain or a cell above zero leads to are looked at, from `from` to `to` and on while a hole goes on; all others are zero
+      let from = first, to = final + 1, alike = 0;
+      const set = looks[4 * id + LETTERS], two = looks[4 * id + PAIRS], key = looks[4 * id + KEY], long = looks[4 * id + SIZE], short = long < 5;
       for (let j = 1; j <= nj; j++) {
-        const book = W[ja + j - 1], up = H[j];
+        // Most words are different at first sight. Two wrong letters are allowed, one in a short word: a changed letter
+        // changes two letters of the set at most, a letter too many or too few changes one
+        const changed = ones(set ^ sets[j]), apart = Math.abs(long - sizes[j]), limit = short ? 2 : most[j];
+        if (changed + apart > limit && key !== keys[j]) continue;
+        const book = W[ja + j - 1];
+        let gain = earned;
+        if (id !== book) {
+          // a changed letter changes two neighbouring pairs into two others
+          if (changed > 5 || (key !== keys[j] && ones(two ^ twos[j]) > 2 * limit)) continue;
+          const m = this.misheard(id, book);
+          if (m < 0) continue;
+          gain = Math.min(earned, cost[book]) - m;
+        }
+        earns[j] = gain; kind[j] = 1; same[alike++] = j;
+        if (gain > 0) { if (j < from) from = j; if (j > to) to = j; }
+      }
+      let E = -1e9, diagonal = H[from - 1], left = 0, j = from;
+      first = w; final = 0;
+      for (; j <= nj && (j <= to || E > O.gapNext || left > O.gapOpen); j++) {
+        const up = H[j];
         E = Math.max(E - O.gapNext, left - O.gapOpen);
         const f = (F[j] = Math.max(F[j] - O.gapNext, up - O.gapOpen));
-        let gain = earned, step = 1;
-        if (id !== book) {
-          const m = this.misheard(id, book);
-          if (m < 0) { gain = -O.mismatch; step = 4; } else gain = Math.min(earned, cost[book]) - m;
-        }
-        let v = diagonal + gain;
+        let step = kind[j], v = diagonal + earns[j];
         if (E > v) { v = E; step = 2; }
         if (f > v) { v = f; step = 3; }
-        if (v <= 0) { v = 0; step = 0; }
+        if (v <= 0) { v = 0; step = 0; } else { if (first === w) first = j; final = j; }
         diagonal = up; H[j] = v; left = v; back[line + j] = step;
         if (v > best) { best = v; bi = i; bj = j; }
       }
+      rowFrom[i] = from; rowTo[i] = j - 1;
+      while (alike) { earns[same[--alike]] = -O.mismatch; kind[same[alike]] = 4; }
     }
-    if (best < O.minRaw * 0.6) return [];
+    if (best < O.minRaw * 0.6) return NOTHING;
     const steps: Step[] = [];
     let gap = 0;       // the kind of hole we are in: the first word of a hole costs more than the next ones
     for (let i = bi, j = bj; i > 0 && j > 0;) {
-      const step = back[i * w + j];
+      const step = j < rowFrom[i] || j > rowTo[i] ? 0 : back[i * w + j];
       if (step === 0) break;
       if (step === 1) {
         const id = T[a + i - 1], book = W[ja + j - 1], earned = costs[a + i - 1];
@@ -322,7 +332,7 @@ export class Finder {
     });
     if (to < from) return [];
     // a verse may itself begin with "Allah said": taken back when the verse that follows is sure
-    if (this.units[unit].sourceType === "QURAN" && best >= 2 * O.minRaw) {
+    if (this.isQuran(unit) && best >= 2 * O.minRaw) {
       const follows = (k: number) => steps[k].exact && steps[k].earned === 0 && steps[k + 1].t === steps[k].t + 1 && steps[k + 1].j === steps[k].j + 1;
       while (from > 0 && follows(from - 1)) from--;
     }
@@ -353,16 +363,18 @@ export class Finder {
    *  words look like ordinary speech, so they are judged by how written fatwas treat them: as a verse, or plainly. */
   private byVerse(tokens: string[]): Proposal[] {
     const out: Proposal[] = [], costs = this.speech.costs(tokens);
+    const { W, start, vocabulary } = this.texts, id = tokens.map((w) => vocabulary.find(w));
     for (let i = 0; i + 2 < tokens.length;) {
-      const at = this.verseAt.get(`${tokens[i]} ${tokens[i + 1]} ${tokens[i + 2]}`);
-      if (!at) { i++; continue; }
+      const at = versesWith(this.texts, this.index, id[i], id[i + 1], id[i + 2]);
+      if (!at.length) { i++; continue; }
       let run = 0, homes: [number, number][] = [];   // the verses that hold the longest run
-      for (let k = 0; k < at.length; k += 2) {
-        const words = this.units[at[k]].normWords, j = at[k + 1];
+      for (const p of at) {
+        let unit = this.blocks[p >> 5];
+        while (start[unit + 1] <= p) unit++;
         let n = 3;
-        while (i + n < tokens.length && j + n < words.length && words[j + n] === tokens[i + n]) n++;
+        while (i + n < tokens.length && p + n < start[unit + 1] && W[p + n] === id[i + n]) n++;
         if (n > run) { run = n; homes = []; }
-        if (n === run && homes.length < 8) homes.push([at[k], j]);
+        if (n === run && homes.length < 8) homes.push([unit, p - start[unit]]);
       }
       let raw = 0, top = 0, content = 0;
       for (let k = i; k < i + run; k++) {
@@ -395,8 +407,18 @@ function joined(a: Proposal, b: Proposal): Proposal {
 
 const last = (x: Proposal): [number, number] => x.pairs[x.pairs.length - 1];
 
-function bucketOf(a: number, b: number, skip: number): number {
-  let x = Math.imul(a + 1, 0x9E3779B1) ^ Math.imul(b + 7, 0x85EBCA6B) ^ (skip * 0x27D4EB2F);
-  x ^= x >>> 15; x = Math.imul(x, 0x2C1B3C6D); x ^= x >>> 13;
-  return x & (BUCKETS - 1);
+/** What a comparison gives when even its best agreement is too weak. */
+const NOTHING: Proposal[] = [];
+
+/** How many bits of x are set. */
+function ones(x: number): number {
+  x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+  return Math.imul((x + (x >>> 4)) & 0x0F0F0F0F, 0x01010101) >>> 24;
+}
+
+/** The same numbers with more room behind them. */
+function longer<T extends Int32Array | Float64Array>(a: T, n = a.length + 4096): T {
+  const b = new (a.constructor as new (n: number) => T)(n);
+  b.set(a as any);
+  return b;
 }

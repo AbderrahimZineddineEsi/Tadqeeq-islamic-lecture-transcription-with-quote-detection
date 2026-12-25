@@ -1,7 +1,7 @@
 // Word helpers of engine v6: honorifics that never count as evidence, sound keys, and a letter distance that knows
 // which letters a speech recogniser confuses. All functions take words already normalised by tokenizeText (v3.js).
 
-const HONORIFICS = [
+export const HONORIFICS = [
   "صلي الله عليه وعلي اله وسلم", "صلي الله عليه واله وسلم", "صلي الله عليه وسلم", "عليه الصلاه والسلام",
   "صلي الله وسلم عليه", "صلوات الله وسلامه عليه", "عليه السلام", "عليهم السلام", "رضي الله تعالي عنه", "رضي الله تعالي عنهما",
   "رضي الله تعالي عنها", "رضي الله عنهما", "رضي الله عنهم", "رضي الله عنها", "رضي الله عنه", "رحمه الله تعالي",
@@ -62,6 +62,24 @@ const soundCode = new Uint16Array(65536);
 for (let i = 0; i < 65536; i++) soundCode[i] = i;
 for (const [c, s] of Object.entries(SOUND)) soundCode[c.charCodeAt(0)] = s.charCodeAt(0);
 const row = new Float32Array(64);
+
+/** The letters of a word as a set of bits, letters that sound alike as one: a quick "cannot be alike" test. */
+export function letterSet(word: string): number {
+  let bits = 0;
+  for (let i = 0; i < word.length; i++) bits |= 1 << (soundCode[word.charCodeAt(i)] % 31);
+  return bits;
+}
+
+/** Its neighbouring letters as a set of bits, the two ends included: a second, sharper test for words with the same letters. */
+export function letterPairs(word: string): number {
+  let bits = 0, before = 0;
+  for (let i = 0; i <= word.length; i++) {
+    const c = i < word.length ? soundCode[word.charCodeAt(i)] : 0;
+    bits |= 1 << ((Math.imul(before + 1, 0x9E3779B1) ^ Math.imul(c + 1, 0x85EBCA6B)) >>> 27);
+    before = c;
+  }
+  return bits;
+}
 
 /** The consonants of a word without its prefixes, long vowels and pronoun ending: «وبالصلاه» and «الصلاة» meet. */
 export function soundKey(word: string): string {
