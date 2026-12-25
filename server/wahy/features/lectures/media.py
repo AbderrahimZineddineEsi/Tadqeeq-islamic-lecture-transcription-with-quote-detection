@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -27,6 +29,11 @@ from typing import BinaryIO, Protocol
 # what a person may upload or attach
 MEDIA_SUFFIXES = {".mp4", ".mp3", ".wav", ".m4a", ".webm", ".ogg", ".opus", ".mkv", ".mov", ".flac", ".aac"}
 CACHE_PREFIX = "yt_"
+# YouTube refuses a file now and then (error 403) and gives it a moment later. What to ask for
+# each time, and how many seconds to wait before it
+_BEST = "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best"
+_OTHER_SOUND = "bestvideo[height<=720][ext=mp4]+bestaudio[ext=webm]/best[height<=720]/best"
+YOUTUBE_TRIES = ((_BEST, 0), (_OTHER_SOUND, 3), (_BEST, 10), (_OTHER_SOUND, 20), (_BEST, 30))
 
 
 class MediaError(Exception):
@@ -54,10 +61,11 @@ class Fetcher(Protocol):
 
 
 def youtube_fetcher(url: str, dest_stem: Path, on_progress: Callable[[float], None]) -> Downloaded:
-    """The real downloader: yt-dlp, best MP4 up to 720p (video for the player, audio for the ASR)."""
+    """The real downloader: yt-dlp, best MP4 up to 720p (video for the player, audio for the ASR). It tries
+    again when YouTube refuses."""
     import yt_dlp
 
-    seen = {"files": 0, "last": None}
+    seen = {"files": 0, "last": None, "percent": 0.0}
 
     def hook(d: dict) -> None:
         # yt-dlp fetches the video and the audio as two files: map them onto one 0-100 bar
@@ -67,10 +75,10 @@ def youtube_fetcher(url: str, dest_stem: Path, on_progress: Callable[[float], No
         if d.get("status") == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             fraction = (d.get("downloaded_bytes") or 0) / total if total else 0.0
-            on_progress(fraction * 80 if seen["files"] <= 1 else 80 + fraction * 20)
+            seen["percent"] = fraction * 80 if seen["files"] <= 1 else 80 + fraction * 20
+            on_progress(seen["percent"])
 
     options = {
-        "format": "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best",
         "merge_output_format": "mp4",
         "outtmpl": f"{dest_stem}.%(ext)s",
         "noplaylist": True,
@@ -78,11 +86,18 @@ def youtube_fetcher(url: str, dest_stem: Path, on_progress: Callable[[float], No
         "no_warnings": True,
         "progress_hooks": [hook],
     }
-    try:
-        with yt_dlp.YoutubeDL(options) as ydl:
-            info = ydl.extract_info(url, download=True)
-    except yt_dlp.utils.DownloadError as e:
-        raise MediaError(f"could not download {url}: {e}") from e
+    for n, (wanted, wait) in enumerate(YOUTUBE_TRIES, 1):
+        for _ in range(wait):
+            time.sleep(1)
+            on_progress(seen["percent"])        # the job can be cancelled while it waits
+        seen.update(files=0, last=None)
+        try:
+            with yt_dlp.YoutubeDL({**options, "format": wanted}) as ydl:
+                info = ydl.extract_info(url, download=True)
+            break
+        except yt_dlp.utils.DownloadError as e:
+            if n == len(YOUTUBE_TRIES) or not re.search(r"HTTP Error 403|format is not available", str(e)):
+                raise MediaError(f"could not download {url}: {e}") from e
     files = sorted(dest_stem.parent.glob(f"{dest_stem.name}.*"))
     files = [f for f in files if f.suffix not in (".part", ".ytdl", ".json")]
     if not files:

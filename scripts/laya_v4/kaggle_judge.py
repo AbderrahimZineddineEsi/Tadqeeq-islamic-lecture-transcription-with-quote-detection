@@ -17,6 +17,8 @@ except Exception as e:
 models = {"r6": r6}
 for log in glob.glob("/kaggle/input/**/out/*/train_log.json", recursive=True):
     models[Path(log).parent.name] = str(Path(log).parent)
+for cfg in glob.glob("/kaggle/input/**/laya-v4-chosen/**/rl_agent_config.json", recursive=True):   # the model the app uses now
+    models[Path(cfg).parent.name] = str(Path(cfg).parent)
 print(models, flush=True)
 waiting, running, gpus = list(models.items()), {}, torch.cuda.device_count()
 while waiting or running:   # one model on each card
