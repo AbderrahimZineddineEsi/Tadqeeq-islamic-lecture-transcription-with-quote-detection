@@ -69,6 +69,13 @@ def arabic_grade(raw: str) -> str:
     return f"{out} الإسناد" if chain else f"{out} لغيره"
 
 
+def in_books(grade: dict[str, str], ref: str) -> dict[str, Any]:
+    """A grading that came with the hadith's text in the merged books, as `Gradings.of` gives them. `ref`: «سنن أبي داود (6)»."""
+    work, _, number = ref.rstrip(")").partition(" (")
+    return {"grade": arabic_grade(grade["grade"]), "raw": grade["grade"], "by": grade["by"], "work": work, "number": number,
+            "source": "merged books"}
+
+
 def is_weak(gradings: list[dict[str, Any]]) -> bool:
     """Some named scholar graded it weak (or worse)."""
     return any(_WEAK.search(g["grade"]) for g in gradings)

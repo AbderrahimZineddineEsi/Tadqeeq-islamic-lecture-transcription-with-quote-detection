@@ -4,6 +4,7 @@ when it is one."""
 from __future__ import annotations
 
 import random
+from types import SimpleNamespace
 
 import pytest
 
@@ -549,3 +550,23 @@ def test_exact_words_of_the_quran_are_an_ayah_never_a_hadith_or_a_books_words(tm
     quotes, _ = judge(f, engine_words(heard), set(), {}, NoGradings(), m, marks)
     assert [(q.type, q.ref, q.i, q.j, q.as_book) for q in quotes] == [
         ("quran", "الفاتحة: 6-7", 1, 8, True), ("quran", "الفاتحة: 4", 9, 12, True)]
+
+
+def test_engine_v7s_answers_on_the_page():
+    said = engine_words(heard("وما على الرسول إلا البلاغ يا إخوة المبين"))
+    book = "وَمَا عَلَى الرَّسُولِ إِلَّا الْبَلَاغُ الْمُبِينُ"
+    f = finding(0, 5, book, type="QURAN", band="AMBIGUOUS", ref="النور: 54", segments=[[0, 5], [7, 8]])
+    f["canonicalSegments"] = ["وَمَا عَلَى الرَّسُولِ إِلَّا الْبَلَاغُ", "الْمُبِينُ"]
+    assert judge([f], said, set(), {}, NoGradings())[0] == []                       # an older engine cannot tell the places apart
+    quotes, _ = judge([{**f, "probability": 0.9}], said, set(), {}, NoGradings())   # the same words stand in several places
+    assert [(q.i, q.j, q.verified) for q in quotes] == [(0, 5, True)]               # and one word alone is not a quote
+    assert judge([{**f, "probability": 0.2, "needsCheck": True}], said, set(), {}, NoGradings())[0] == []
+
+
+def test_gradings_that_came_with_the_merged_books():
+    said = engine_words(heard("ليس من البر الصيام في السفر"))
+    f = [finding(0, 6, "لَيْسَ مِنَ الْبِرِّ الصِّيَامُ فِي السَّفَرِ", band="VERIFIED", ref="سنن أبي داود (2407)")]
+    units = {"AbiDawud:1": {"words": ["ليس"], "full": None, "grades": [{"by": "الألباني", "grade": "Sahih"}]}}
+    none = SimpleNamespace(of=lambda unit, text: [])
+    grade = judge(f, said, set(), units, none)[0][0].gradings[0]
+    assert (grade["grade"], grade["by"], grade["work"], grade["number"]) == ("صحيح", "الألباني", "سنن أبي داود", "2407")

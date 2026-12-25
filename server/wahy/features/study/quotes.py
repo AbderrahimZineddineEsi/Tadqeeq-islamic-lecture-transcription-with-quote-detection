@@ -18,7 +18,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from wahy.features.study.gradings import Gradings, in_sahihayn, is_weak
+from wahy.features.study.gradings import Gradings, in_books, in_sahihayn, is_weak
 from wahy.features.study.listen import Heard
 from wahy.features.study.mushaf import Mushaf, Passage
 from wahy.features.study.text import bare, key, loose, matcher, norm, similarity
@@ -178,7 +178,7 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
     quotes: list[Quote] = []
     maybe: list[dict[str, Any]] = []
     taken: set[int] = set()
-    for n, f in enumerate(sorted(findings, key=lambda f: (f.get("confidenceBand") != "VERIFIED", f["wordStartIdx"]))):
+    for n, f in enumerate(sorted(findings, key=lambda f: (not _sure(f), f["wordStartIdx"]))):
         kind = {"QURAN": "quran", "HADITH": "hadith"}.get(f.get("sourceType", ""), "dhikr")
         quran = kind == "quran"
         parts = [list(range(a, b)) for a, b in f.get("segments") or [[f["wordStartIdx"], f["wordEndIdx"] + 1]]]
@@ -192,8 +192,13 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
             continue
         whole_said = [(said.owner[k], said.words[k]["word"]) for k in index]
         written = [w for w in " ".join(texts).split() if key(w)]
-        for part, (lo, hi, blo, bhi, as_book) in enumerate(_stretches(whole_said, written, quran)):
+        stretches = list(_stretches(whole_said, written, quran))
+        longest = max((hi - lo for lo, hi, *_ in stretches), default=0)
+        for part, (lo, hi, blo, bhi, as_book) in enumerate(stretches):
             heard, book = whole_said[lo:hi], " ".join(written[blo:bhi])
+            scrap = hi - lo < LEAST_WORDS[quran] and hi - lo < len(whole_said)
+            if scrap and hi - lo < longest:
+                continue                                                 # beside the main piece
             first, last = heard[0][0], heard[-1][0] + 1
             covered = range(first, last)
             ayah = mushaf.find([w for _, w in heard]) if mushaf and not quran and last - first == len(heard) else None
@@ -203,9 +208,9 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
                 continue
             differs, coverage = _differences(heard, book, quran)
             marked = sum(x in spans for x in covered)
-            verified = f.get("confidenceBand") == "VERIFIED"
-            accept = verified or marked / len(covered) >= 0.5 or marked >= 3 \
-                or (len(parts) == 1 and len(heard) >= 7 and coverage >= 0.7)
+            verified = _sure(f)
+            accept = not scrap and (verified or marked / len(covered) >= 0.5 or marked >= 3 \
+                or (len(parts) == 1 and len(heard) >= 7 and coverage >= 0.7))
             text = " ".join(w for _, w in heard)
             refs = list(f.get("candidateRefs") or [])
             if not accept or coverage < 0.5 or any(x in taken for x in covered):
@@ -220,7 +225,8 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
             if not _holds(full, book):            # numbers can shift between files: never show another hadith
                 full, whole = f.get("canonicalText") or book, {}
             ids = [f.get("unitId", ""), *(f.get("candidateUnitIds") or [])]
-            grades = [] if quran else [g for u in dict.fromkeys(ids) for g in gradings.of(u, book)]
+            grades = [] if quran else [g for u in dict.fromkeys(ids) for g in gradings.of(u, book)] or [
+                in_books(g, f.get("displayRef", "")) for g in unit.get("grades") or []]
             both = not quran and in_sahihayn([f.get("displayRef", ""), *refs])
             quotes.append(Quote(
                 id=f"q{n}" if not part else f"q{n}_{part}", i=first, j=last, type=kind,
@@ -243,6 +249,13 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
     quotes.sort(key=lambda q: q.i)
     maybe.sort(key=lambda q: q["i"])
     return quotes, maybe
+
+
+def _sure(f: dict[str, Any]) -> bool:
+    """The engine vouches for the match. Engine v7 calls it AMBIGUOUS when the same words stand in several places (its
+    probability still says that it is a quote); the older engines call AMBIGUOUS what they cannot tell apart."""
+    band = f.get("confidenceBand")
+    return band == "VERIFIED" or (band == "AMBIGUOUS" and f.get("probability") is not None and not f.get("needsCheck"))
 
 
 def _ayah(p: Passage, i: int, j: int, said: str) -> Quote:
