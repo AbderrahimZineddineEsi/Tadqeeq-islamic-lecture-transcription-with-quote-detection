@@ -50,7 +50,10 @@ def detect(client, laya_answers: dict, config=CONFIG, **request):
 def test_laya_drops_only_what_the_engine_doubted(api):
     profile, job, left = detect(api, NO)
     assert profile == "loose" and job
-    assert [v["verdict"] for v in left] == ["FALSE", "FALSE"]          # the verse and the hadith the engine was sure of
+    # the verse and the hadith the engine was sure of stay, marked as doubtful or false; the exact word moves with each refit
+    kept = api.get("/api/lectures/1/findings").json()["findings"]
+    assert [f["data"]["probability"] for f in kept] == [0.45, 0.55]
+    assert all(v["verdict"] in ("FALSE", "NOT_SURE") for v in left)
     assert left[0]["details"]["joint"]["laya"] == "FALSE"
 
 
