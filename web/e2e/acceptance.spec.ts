@@ -221,6 +221,7 @@ test("F-038: standard script shows a misheard verse's source text in the transcr
   await page.goto(`/lectures/${id}`);
   await expect(page.getByTestId("transcript").locator(".ref").first()).toContainText("الإخلاص");
   await expect(page.getByTestId("transcript")).not.toContainText("أَحَدٌ");
+  await page.getByRole("button", { name: "View", exact: true }).click();
   await page.getByLabel("Standard script").check();
   await expect(page.getByTestId("transcript")).toContainText("أَحَدٌ");
   await page.getByRole("link", { name: /^Export/ }).click();

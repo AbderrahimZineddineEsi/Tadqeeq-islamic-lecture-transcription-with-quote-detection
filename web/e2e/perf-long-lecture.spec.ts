@@ -92,7 +92,7 @@ test("a 2-hour lecture opens fast and plays without dropped frames", async ({ pa
 
   // a filter change re-renders the whole transcript once
   const f0 = Date.now();
-  await page.getByRole("button", { name: "أحاديث" }).click();
+  await page.getByRole("button", { name: /^أحاديث/ }).click();
   await expect(transcript.locator('.f[data-kind="quran"]')).toHaveCount(0);
   const filterMs = Date.now() - f0;
 
