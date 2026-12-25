@@ -35,6 +35,13 @@ describe("findings from the server", () => {
 });
 
 describe("filters", () => {
+  test("a verse inside a hadith counts as a verse and shows with the verses", () => {
+    const around = fromRow(row({ source_type: "HADITH", data: { ...row({}).data, sourceType: "HADITH", embeddedQuran: [{ tStart: 1, tEnd: 3, displayRef: "الفاتحة: 5" }] } } as never));
+    expect(around.inside).toEqual(["الفاتحة: 5"]);
+    expect(counts([], [around])).toMatchObject({ all: 1, quran: 1, hadith: 1 });
+    expect(isShown(around, { ...DEFAULT_FILTER, kind: "quran" })).toBe(true);
+    expect(isShown(hadith, { ...DEFAULT_FILTER, kind: "quran" })).toBe(false);
+  });
   test("a machine cannot hide a verse, a person can", () => {
     const judged = (verifier: string, over = {}) => fromRow(row({ ...over, verdict: { verdict: "FALSE", boundary: "COMPLETE", verifier } }));
     const noFalse = { ...DEFAULT_FILTER, show: { ...DEFAULT_FILTER.show, bad: false } };

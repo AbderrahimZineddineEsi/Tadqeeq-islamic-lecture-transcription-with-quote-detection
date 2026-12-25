@@ -225,6 +225,7 @@ export const en: Record<MessageKey, string> = {
   "view.check": "please check",
   "kind.check": "To check",
   "preset.custom": "My choice",
+  "card.inside": "Verses inside it: {list}",
   "card.check": "The engine is not sure of this one. Listen, then choose below.",
   "player.map": "The quotes over the lecture: click to go to one",
   "lecture.more": "Versions",

@@ -17,7 +17,7 @@ const data = {
   embeddedQuran: [{ tStart: 4, tEnd: 10 }],
 };
 const hadith: ViewFinding = {
-  key: "f1", id: 1, kind: "hadith", start: 2, end: 9, ref: "صحيح مسلم (9)", candidates: [], ambiguous: false, check: false,
+  key: "f1", id: 1, kind: "hadith", start: 2, end: 9, ref: "صحيح مسلم (9)", candidates: [], ambiguous: false, inside: [], check: false,
   verdict: "none", boundary: null, verifier: null, model: null, confidence: null, details: null,
   canonicalText: "ثُمَّ قَرَأَ وَمَا خَلَقْتُ الْجِنَّ وَالْإِنْسَ إِلَّا لِيَعْبُدُونِ", data,
 };

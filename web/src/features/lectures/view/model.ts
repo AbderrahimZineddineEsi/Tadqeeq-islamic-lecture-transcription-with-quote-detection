@@ -35,6 +35,8 @@ export type ViewFinding = {
   confidence: number | null;
   details: Record<string, unknown> | null;
   canonicalText: string;
+  /** the verses quoted inside a hadith, by reference */
+  inside: string[];
   data: EngineFinding;
 };
 
@@ -71,6 +73,7 @@ function fromEngine(data: EngineFinding, key: string, id: number | null, verdict
     model: verdict?.model ?? null,
     confidence: verdict?.confidence ?? null,
     details: (verdict?.details as Record<string, unknown> | null | undefined) ?? null,
+    inside: (data.embeddedQuran ?? []).map((v) => String((v as { displayRef?: string } | null)?.displayRef ?? "")).filter(Boolean),
     canonicalText: typeof data.canonicalText === "string" ? data.canonicalText : "",
     data,
   };
@@ -107,7 +110,7 @@ export const isClipped = (f: ViewFinding) => (f.boundary === "missStart" || f.bo
 
 /** Whether a finding is shown as a quote. A hidden one keeps its words: they show as ordinary speech. */
 export function isShown(f: ViewFinding, filter: Filter): boolean {
-  if (filter.kind === "check" ? !f.check : filter.kind !== "all" && f.kind !== filter.kind) return false;
+  if (filter.kind === "check" ? !f.check : filter.kind !== "all" && f.kind !== filter.kind && !(filter.kind === "quran" && f.inside.length)) return false;
   if (!filter.show[f.verdict] && !(doubtedVerse(f) && filter.show.unsure)) return false;
   return !filter.clipped || isClipped(f);
 }
@@ -121,7 +124,7 @@ export function presetOf(show: Record<VerdictKey, boolean>): PresetKey | null {
 
 export function counts(words: readonly Word[], findings: readonly ViewFinding[]) {
   const by = (k: Kind) => findings.filter((f) => f.kind === k).length;
-  return { words: words.length, all: findings.length, check: findings.filter((f) => f.check).length, quran: by("quran"), hadith: by("hadith"), dhikr: by("dhikr"), clipped: findings.filter(isClipped).length };
+  return { words: words.length, all: findings.length, check: findings.filter((f) => f.check).length, quran: by("quran") + findings.reduce((n, f) => n + f.inside.length, 0), hadith: by("hadith"), dhikr: by("dhikr"), clipped: findings.filter(isClipped).length };
 }
 
 // ---- the transcript ------------------------------------------------------------------------------------------
