@@ -6,7 +6,7 @@ import argparse, json, os, re, threading, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from label import ask, read
 
-GUIDE = """You mark sacred text inside transcripts of Arabic Islamic lectures. A speech recogniser wrote the transcript, so words can be misheard, joined or split, and nothing is in quotation marks. Numbers such as ⟨120⟩ give the position of the word that follows; they are not part of the speech.
+GUIDE = """You mark sacred text inside transcripts of Arabic Islamic lectures. A speech recogniser wrote the transcript, so words can be misheard, joined or split, and nothing is in quotation marks. The mark ■■■ separates different recordings. Numbers such as ⟨120⟩ give the position of the word that follows; they are not part of the speech.
 
 List EVERY place where the sheikh says words of:
 - QURAN: any words of a verse, also a piece of two or three words, also when he repeats a piece to explain it, and also when he weaves verse words into his own sentence without announcing it (as in «فنسأل الله أن لا يزيغ قلوبنا بعد إذ هدانا»). Missing a verse is the worst mistake here.
