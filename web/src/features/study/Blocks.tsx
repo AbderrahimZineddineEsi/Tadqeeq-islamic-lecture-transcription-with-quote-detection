@@ -50,6 +50,7 @@ function Heading({ block, ctx }: { block: Block; ctx: BlockContext }) {
   return (
     <Tag className={`study-heading l${block.level ?? 1} ${block.kind ?? ""}`} id={block.id}>
       {block.kind === "matn" ? `[${block.title}]` : block.title}
+      {" " /* else the last Arabic letter joins the label's first one */}
       {block.basis !== "owner" && <span className="study-auto" title={t("study.autoHelp")}>{t("study.auto")}</span>}
       <button className="study-edit" onClick={() => ctx.onTitle(block)}>{t("study.editTitle")}</button>
     </Tag>

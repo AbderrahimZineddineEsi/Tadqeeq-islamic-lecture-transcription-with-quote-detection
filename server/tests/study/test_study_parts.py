@@ -570,3 +570,13 @@ def test_gradings_that_came_with_the_merged_books():
     none = SimpleNamespace(of=lambda unit, text: [])
     grade = judge(f, said, set(), units, none)[0][0].gradings[0]
     assert (grade["grade"], grade["by"], grade["work"], grade["number"]) == ("صحيح", "الألباني", "سنن أبي داود", "2407")
+
+
+def test_a_verse_inside_a_hadith_is_a_verse():
+    said = engine_words(heard("إن الحمد لله نحمده ونستعينه ونستغفره يا أيها الناس اتقوا ربكم أما بعد فإن أصدق الحديث كتاب الله"))
+    hadith = "إن الحمد لله نحمده ونستعينه ونستغفره يا أيها الناس اتقوا ربكم أما بعد فإن أصدق الحديث كتاب الله"
+    around = finding(0, len(said.words), hadith, band="VERIFIED")
+    verse = finding(6, 11, "يَا أَيُّهَا النَّاسُ اتَّقُوا رَبَّكُمُ", type="QURAN", band="VERIFIED", ref="النساء: 1")
+    quotes, _ = judge([around, verse], said, set(), {}, NoGradings())
+    assert [(q.type, q.i, q.j) for q in quotes] == [("hadith", 0, 6), ("quran", 6, 11), ("hadith", 11, len(said.words))]
+    assert quotes[2].book.startswith("أما بعد") and len({q.id for q in quotes}) == 3

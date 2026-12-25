@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
+from itertools import groupby
 from typing import Any
 
 from wahy.features.study.gradings import Gradings, in_books, in_sahihayn, is_weak
@@ -28,7 +29,7 @@ _LETTER = re.compile("[\u0621-\u064a]")
 # is often read and explained piece by piece; a hadith is told by meaning, so it gets more room.
 OWN_WORDS = {True: 1, False: 5}            # by "is it Quran"
 LEAST_WORDS = {True: 2, False: 4}          # a shorter piece beside the main one is not marked
-_SAYS = {"قال", "فقال", "وقال", "يقول", "قوله"}
+_SAYS = {"قال", "فقال", "وقال", "يقول", "قوله", "ثم"}
 
 
 @dataclass
@@ -178,24 +179,27 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
     quotes: list[Quote] = []
     maybe: list[dict[str, Any]] = []
     taken: set[int] = set()
-    for n, f in enumerate(sorted(findings, key=lambda f: (not _sure(f), f["wordStartIdx"]))):
+    for n, f in enumerate(sorted(findings, key=lambda f: (not _sure(f), f.get("sourceType") != "QURAN", f["wordStartIdx"]))):
         kind = {"QURAN": "quran", "HADITH": "hadith"}.get(f.get("sourceType", ""), "dhikr")
         quran = kind == "quran"
         parts = [list(range(a, b)) for a, b in f.get("segments") or [[f["wordStartIdx"], f["wordEndIdx"] + 1]]]
         texts = list(f.get("canonicalSegments") or [f.get("canonicalText") or ""])
         while parts and parts[-1] and key(said.words[parts[-1][-1]]["word"]) in _SAYS and len(parts[-1]) > 1 \
                 and texts[-1].split() and key(texts[-1].split()[-1]) in _SAYS:
-            parts[-1].pop()                              # «… قال» at the end opens the next quote
+            parts[-1].pop()                              # «… قال» or «… ثم» at the end opens what comes next
             texts[-1] = " ".join(texts[-1].split()[:-1])
         index = [k for part in parts for k in part if k < len(said.words)]
         if not index:
             continue
         whole_said = [(said.owner[k], said.words[k]["word"]) for k in index]
         written = [w for w in " ".join(texts).split() if key(w)]
-        stretches = list(_stretches(whole_said, written, quran))
-        longest = max((hi - lo for lo, hi, *_ in stretches), default=0)
-        for part, (lo, hi, blo, bhi, as_book) in enumerate(stretches):
-            heard, book = whole_said[lo:hi], " ".join(written[blo:bhi])
+        # a verse inside a hadith is a verse: it took its words before, and the hadith is what stands around it
+        runs = [whole_said] if quran else [
+            list(run) for free, run in groupby(whole_said, lambda w: w[0] not in taken) if free]
+        stretches = [(run, *st) for run in runs for st in _stretches(run, written, quran)]
+        longest = max((hi - lo for _, lo, hi, *_ in stretches), default=0)
+        for part, (run, lo, hi, blo, bhi, as_book) in enumerate(stretches):
+            heard, book = run[lo:hi], " ".join(written[blo:bhi])
             scrap = hi - lo < LEAST_WORDS[quran] and hi - lo < len(whole_said)
             if scrap and hi - lo < longest:
                 continue                                                 # beside the main piece
