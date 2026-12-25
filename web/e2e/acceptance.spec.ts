@@ -209,9 +209,25 @@ test("F-029, F-031, F-034, F-035, F-030: counts equal the golden findings; kind 
   await expect(page.getByTestId("count-quran")).toHaveText(String(gold.filter((f) => f.sourceType === "QURAN").length));
   await expect(page.getByTestId("count-hadith")).toHaveText(String(gold.filter((f) => f.sourceType === "HADITH").length));
   await expect(page.getByTestId("count-dhikr")).toHaveText(String(gold.filter((f) => f.sourceType === "ADHKAR").length));
-  await expect(page.getByTestId("transcript").locator(".ref")).toHaveCount(gold.length);
+  const refs = page.getByTestId("transcript").locator(".ref");
+  await expect(refs).toHaveCount(gold.length);
+  await expect(refs.first()).toBeVisible();
 
-  await expect(page.getByTestId("transcript").locator(".ref").first()).toBeVisible();
+  // a count is a filter: only the verses, then everything again
+  await page.getByTestId("count-quran").click();
+  await expect(refs).toHaveCount(gold.filter((f) => f.sourceType === "QURAN").length);
+  await page.getByTestId("count-all").click();
+  await expect(refs).toHaveCount(gold.length);
+
+  await page.getByLabel("Search the lecture").fill("الله");
+  await expect(page.getByTestId("hits")).toBeVisible();
+  await expect(page.getByTestId("transcript").locator(".w.hit").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Text only" }).click();
+  await expect(page.locator(".stage")).toHaveAttribute("data-layout", "text");
+  await expect(page.locator(".player")).toBeHidden();
+  await page.getByRole("button", { name: "Text beside the video" }).click();
 });
 
 test("F-038: standard script shows a misheard verse's source text in the transcript and the SRT", async ({ page, request }) => {
