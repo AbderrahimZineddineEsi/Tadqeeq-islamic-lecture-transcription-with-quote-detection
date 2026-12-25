@@ -12,6 +12,7 @@ from laya.agent import _fix_tokenizer_config
 
 gpus = torch.cuda.device_count(); print("gpus", gpus, [torch.cuda.get_device_name(i) for i in range(gpus)], flush=True)
 DATA = next(Path(p).parent for p in glob.glob("/kaggle/input/**/plan.json", recursive=True))
+RUNS = None   # a second notebook on the same data set names its own runs here
 PLAN, OUT = json.loads((DATA / "plan.json").read_text()), Path("/kaggle/working/out"); OUT.mkdir(parents=True, exist_ok=True)
 
 
@@ -34,7 +35,7 @@ def predict(model, name, gpu):
 
 
 before = predict(STARTS["more"], "r6", 0); before.wait()
-for run in PLAN["runs"]:
+for run in RUNS or PLAN["runs"]:
     t, out = time.time(), Path("/kaggle/tmp") / run["name"]
     cmd = ["torchrun", "--standalone", f"--nproc_per_node={max(1, gpus)}", str(DATA / "train_ddp.py"), str(STARTS[run["from"]]), str(out), "--train", str(DATA / "train.jsonl"),
            "--val", str(DATA / "val.jsonl"), "--name", f"laya-wahy-r7-{run['name']}", "--questions", "verdict", "--cfg-extra", EXTRA, *run["args"].split()]
