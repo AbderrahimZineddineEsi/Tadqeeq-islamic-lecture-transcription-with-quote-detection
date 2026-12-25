@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useI18n, type MessageKey } from "../../shell/i18n";
 import { useTafrighModels } from "./api";
 import { useStudio } from "../../shell/edition";
@@ -51,6 +51,16 @@ function NumberBox({ label, value, onNumber, disabled, min, max, step, testid }:
   );
 }
 
+/** Options that are chosen once and then left alone: folded, so the page starts with what it is for. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="opts">
+      <summary>{title}</summary>
+      <div className="flex flex-col gap-3">{children}</div>
+    </details>
+  );
+}
+
 const CANDIDATES: [Candidate, MessageKey][] = [
   ["gemini_all", "tfg.model.gemini"],
   ["jev_hybrid", "tfg.model.jev"],
@@ -70,8 +80,8 @@ export function SettingsPanel({ settings: s, onChange, disabled, sentences }: Pr
   const quick = (n: number) => onChange({ from: "1", to: String(sentences ? Math.min(n, sentences) : n) });
 
   return (
-    <div className="flex flex-col gap-3" data-testid="tfg-settings">
-      <h4 className="m-0 text-s font-semibold text-ink-2">{t("tfg.set.sentences")}</h4>
+    <div className="flex flex-col gap-2" data-testid="tfg-settings">
+      <Group title={t("tfg.set.sentences")}>
       <div className="grid2">
         <NumberBox label={t("tfg.set.pause")} value={s.pauseSec} min={0} max={10} step={0.1} disabled={disabled} testid="tfg-pause" onNumber={(v) => onChange({ pauseSec: v })} />
         <NumberBox label={t("tfg.set.minWords")} value={s.minWords} min={1} max={50} disabled={disabled} testid="tfg-min" onNumber={(v) => onChange({ minWords: Math.round(v) })} />
@@ -93,7 +103,8 @@ export function SettingsPanel({ settings: s, onChange, disabled, sentences }: Pr
         <textarea className="input" rows={3} dir="rtl" placeholder={t("tfg.set.matnHint")} value={s.matnText} disabled={disabled} onChange={(e) => onChange({ matnText: e.target.value })} />
       </label>
 
-      <h4 className="m-0 mt-2 text-s font-semibold text-ink-2">{t("tfg.set.model")}</h4>
+      </Group>
+      <Group title={t("tfg.set.model")}>
       <label className="field">
         <span className="label">{t("tfg.set.classifier")}</span>
         <select className="input" aria-label={t("tfg.set.classifier")} value={s.candidate} disabled={disabled} onChange={(e) => onChange({ candidate: e.target.value as Candidate })}>
@@ -140,7 +151,8 @@ export function SettingsPanel({ settings: s, onChange, disabled, sentences }: Pr
         </label>
       )}
 
-      <h4 className="m-0 mt-2 text-s font-semibold text-ink-2">{t("tfg.set.how")}</h4>
+      </Group>
+      <Group title={t("tfg.set.how")}>
       <Seg<Mode>
         label={t("tfg.set.mode")}
         value={s.mode}
@@ -187,6 +199,7 @@ export function SettingsPanel({ settings: s, onChange, disabled, sentences }: Pr
           </button>
         </div>
       </div>
+      </Group>
     </div>
   );
 }

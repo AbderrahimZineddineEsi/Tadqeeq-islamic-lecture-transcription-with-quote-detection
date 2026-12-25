@@ -13,6 +13,7 @@ test("a Tafrigh run from the new app on the sample, and one sentence reviewed", 
   await page.goto(`/lectures/${lecture.id}/tafrigh`);
   await expect(page.getByTestId("tfg-sentence").first()).toBeVisible();
   await page.getByLabel("Gemini route").selectOption("direct"); // OpenRouter's key is not used
+  for (const group of await page.getByTestId("tfg-settings").locator("summary").all()) await group.click();
   await page.getByTestId("tfg-first-10").click();
   await expect(page.getByTestId("est-sentences")).toHaveText(/^\d+$/);
   await page.getByTestId("tfg-start").click();

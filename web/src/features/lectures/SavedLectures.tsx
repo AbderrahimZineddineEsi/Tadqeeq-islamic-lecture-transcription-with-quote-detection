@@ -4,6 +4,7 @@ import { useI18n, type MessageKey } from "../../shell/i18n";
 import { MoreIcon } from "../../shell/icons";
 import { Menu } from "../../shell/Menu";
 import { useToasts } from "../../shell/toasts";
+import { useStudies } from "../study/api";
 import { useDeleteAllLectures, useDeleteLecture, useLectures, useRenameLecture, type Lecture } from "./api";
 import { formatDate } from "./format";
 import { clockText } from "./view/sync";
@@ -18,6 +19,8 @@ export function SavedLectures() {
   const [confirmAll, setConfirmAll] = useState(false);
 
   const rows = (lectures.data ?? []).filter((l) => l.title.toLowerCase().includes(query.trim().toLowerCase()));
+  // a lecture made as a tafrigh has its own page: opening it as a lecture would show no words
+  const studies = new Set(useStudies().data?.map((s) => s.lecture_id));
   const some = (lectures.data?.length ?? 0) > 0;
   if (lectures.data && !some) return <p className="empty">{t("lectures.empty")}</p>;
   return (
@@ -44,14 +47,14 @@ export function SavedLectures() {
       </div>
       <ul className="lecrows">
         {rows.map((lecture) => (
-          <Row key={lecture.id} lecture={lecture} />
+          <Row key={lecture.id} lecture={lecture} study={studies.has(lecture.id)} />
         ))}
       </ul>
     </section>
   );
 }
 
-function Row({ lecture }: { lecture: Lecture }) {
+function Row({ lecture, study }: { lecture: Lecture; study: boolean }) {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const rename = useRenameLecture();
@@ -60,7 +63,7 @@ function Row({ lecture }: { lecture: Lecture }) {
   const [title, setTitle] = useState(lecture.title);
   const [confirm, setConfirm] = useState(false);
 
-  const open = () => navigate(`/lectures/${lecture.id}`);
+  const open = () => navigate(`/${study ? "study" : "lectures"}/${lecture.id}`);
   const kind = `lectures.kind.${lecture.source_kind}` as MessageKey;
 
   function save(e: React.FormEvent) {
@@ -80,8 +83,8 @@ function Row({ lecture }: { lecture: Lecture }) {
       ) : (
         <button className="lecname" onClick={open}>{lecture.title}</button>
       )}
-      <span className="lecfact">{t(kind)}</span>
-      <span className="lecfact">{lecture.duration_s ? clockText(lecture.duration_s) : t("lectures.words", { n: lecture.word_count })}</span>
+      <span className="lecfact">{t(study ? "study.title" : kind)}</span>
+      <span className="lecfact">{lecture.duration_s ? clockText(lecture.duration_s) : study ? "" : t("lectures.words", { n: lecture.word_count })}</span>
       <span className="lecfact wide">{formatDate(lecture.updated_at, lang)}</span>
       <Menu label={<MoreIcon />} name={t("lectures.options")} className="iconbtn">
         {(close) => (

@@ -125,7 +125,9 @@ export function ExportPage({ lecture }: { lecture: LectureDetail }) {
             </select>
           </label>
 
-          <h4 className="m-0 mt-2 text-s font-semibold text-ink-2">{t("export.style")}</h4>
+          <details className="opts">
+            <summary>{t("export.style")}</summary>
+            <div className="flex flex-col gap-3">
           <div className="grid2">
             {(["quran", "hadith", "adhkar"] as BracketKind[]).map((k) => {
               const current: [string, string] = [String(style[OPEN[k]]), String(style[CLOSE[k]])];
@@ -172,6 +174,8 @@ export function ExportPage({ lecture }: { lecture: LectureDetail }) {
             <input type="checkbox" checked={style.showAdhkarTag} onChange={(e) => patch({ showAdhkarTag: e.target.checked })} />
             {t("export.showAdhkar")}
           </label>
+            </div>
+          </details>
         </div>
       </aside>
     </div>

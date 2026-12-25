@@ -47,6 +47,8 @@ export function EstimateBox({ query, settings }: { query: UseQueryResult<Estimat
           <b data-testid="est-cost">{cost === null ? "—" : usd(cost)}</b>
         </div>
       </div>
+      <details className="opts">
+        <summary>{t("tfg.est.modes")}</summary>
       <table className="data text-s" aria-label={t("tfg.est.modes")}>
         <thead>
           <tr>
@@ -65,7 +67,8 @@ export function EstimateBox({ query, settings }: { query: UseQueryResult<Estimat
           ))}
         </tbody>
       </table>
-      {cost === null && <p className="m-0 text-xs text-ink-3">{t("tfg.est.noPrice")}</p>}
+      {cost === null && <p className="m-0 mt-2 text-xs text-ink-3">{t("tfg.est.noPrice")}</p>}
+      </details>
     </div>
   );
 }

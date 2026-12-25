@@ -240,3 +240,15 @@ test("what was given is recognised: a link, a text, a text file, a recording", (
   expect(sourceOf("", file("درس.SRT"))).toBe("file");
   expect(sourceOf("", file("درس.m4a"))).toBe("upload");
 });
+
+test("a tafrigh in the list opens its own page, not an empty lecture", async () => {
+  const state = { lectures: [lecture({ id: 7, title: "درس الفاتحة", word_count: 0 })], jobs: [] as Job[] };
+  server(state, (call) => (call.path === "/api/study" ? json([{ lecture_id: 7, title: "درس الفاتحة", sheikh: "", counts: {}, ready: true, job: null }]) : undefined));
+  renderApp("/lectures");
+  const row = await screen.findByTestId("lecture-row");
+  await waitFor(() => expect(row).toHaveTextContent("التفريغ"));
+  expect(row).not.toHaveTextContent("0 كلمة");
+  await userEvent.click(within(row).getByRole("button", { name: "درس الفاتحة" }));
+  await waitFor(() => expect(screen.queryByTestId("lecture-row")).toBeNull());
+  expect(await screen.findByText("هذا التفريغ غير جاهز.")).toBeInTheDocument(); // the study page (this fake server has no text for it)
+});

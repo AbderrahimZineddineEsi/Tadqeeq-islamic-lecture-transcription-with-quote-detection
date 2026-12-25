@@ -108,7 +108,7 @@ const Chunk = memo(function Chunk({ first, last, words, list, at, lo, hi, previe
   for (let i = first; i <= last; i++) {
     const f = at[i] >= 0 ? list[at[i]] : null;
     const inRange = i >= lo && i <= hi;
-    const cls = ["bw", f ? f.kind : "", i >= selStart && i <= selEnd ? "fsel" : "", inRange ? (preview ? "preview" : "rsel") : "", anchor === i ? "anchor" : ""]
+    const cls = ["bw", f ? f.kind : "", f && i === f.start ? "first" : "", f && i === f.end ? "last" : "", i >= selStart && i <= selEnd ? "fsel" : "", inRange ? (preview ? "preview" : "rsel") : "", anchor === i ? "anchor" : ""]
       .filter(Boolean)
       .join(" ");
     out.push(

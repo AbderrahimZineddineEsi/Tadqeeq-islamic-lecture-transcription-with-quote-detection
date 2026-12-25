@@ -23,12 +23,12 @@ export function SettingsPage() {
   return (
     <>
       <h1 className="text-xl font-semibold">{t("settings.title")}</h1>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] items-start gap-3">
-        <KeysPanel />
-        <StatusPanel />
+      <div className="settings">
         <EnginePanel />
-        {studio && <LayaPanel />}
         <InterfacePanel />
+        <KeysPanel />
+        {studio && <LayaPanel />}
+        <StatusPanel />
       </div>
     </>
   );

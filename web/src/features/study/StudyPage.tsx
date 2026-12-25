@@ -2,6 +2,7 @@ import "./study.css";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useI18n, type MessageKey } from "../../shell/i18n";
+import { Menu } from "../../shell/Menu";
 import { readStored, writeStored } from "../../shell/storage";
 import { EXPORTS, exportUrl, useChangeStudy, useStudyPage, type StudyPageData } from "./api";
 import { BlockView, type BlockContext } from "./Blocks";
@@ -109,16 +110,23 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
         <div className="row">
           <Link className="text-s text-accent hover:underline" to="/study">{t("study.back")}</Link>
           <span className="flex-1" />
-          <label className="switch">
-            <input type="checkbox" checked={literal} onChange={(e) => (setLiteral(e.target.checked), writeStored(LITERAL_KEY, e.target.checked ? "yes" : "no"))} />
-            {t("study.literal")}
-          </label>
-          <button className="btn small" disabled={size === SIZES[0]} aria-label={t("study.smaller")} title={t("study.smaller")} onClick={() => resize(-1)}>ا−</button>
-          <button className="btn small" disabled={size === SIZES.at(-1)} aria-label={t("study.larger")} title={t("study.larger")} onClick={() => resize(1)}>ا+</button>
-          <a className="btn small" href={exportUrl(id, "print")} target="_blank" rel="noreferrer">{t("study.print")}</a>
-          {EXPORTS.map((form) => (
-            <a key={form} className="btn small" href={exportUrl(id, form)} download>{t(`study.export.${form}`)}</a>
-          ))}
+          <Menu label={t("view.show")}>
+            <label className="switch">
+              <input type="checkbox" checked={literal} onChange={(e) => (setLiteral(e.target.checked), writeStored(LITERAL_KEY, e.target.checked ? "yes" : "no"))} />
+              {t("study.literal")}
+            </label>
+            <div className="row">
+              <span className="label flex-1">{t("study.size")}</span>
+              <button className="btn small" disabled={size === SIZES[0]} aria-label={t("study.smaller")} title={t("study.smaller")} onClick={() => resize(-1)}>ا−</button>
+              <button className="btn small" disabled={size === SIZES.at(-1)} aria-label={t("study.larger")} title={t("study.larger")} onClick={() => resize(1)}>ا+</button>
+            </div>
+          </Menu>
+          <Menu label={t("study.download")} testid="study-download">
+            <a className="btn small ghost" href={exportUrl(id, "print")} target="_blank" rel="noreferrer">{t("study.print")}</a>
+            {EXPORTS.map((form) => (
+              <a key={form} className="btn small ghost" href={exportUrl(id, form)} download>{t(`study.export.${form}`)}</a>
+            ))}
+          </Menu>
         </div>
         <h1>{study.title}</h1>
         {study.sheikh && <p className="m-0 text-center text-l">{study.sheikh}</p>}

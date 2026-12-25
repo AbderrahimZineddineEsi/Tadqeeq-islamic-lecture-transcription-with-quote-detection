@@ -158,7 +158,7 @@ export const ar = {
   "tab.view": "القراءة",
   "tab.edit": "التحرير",
   "tab.verify": "التحقق",
-  "tab.tafrigh": "التفريغ",
+  "tab.tafrigh": "الدرس المكتوب",
   "tab.export": "التصدير",
 
   "version.label": "النسخة",
@@ -938,6 +938,15 @@ export const ar = {
   "settings.layaUnload": "إلغاء التحميل",
 
   // the study tafrigh (features/study)
+  "engine.sure": "الأدق",
+  "engine.sureHelp": "يعرض ما هو واثق منه، ويعلّم المشكوك فيه للمراجعة.",
+  "engine.more": "الأوسع",
+  "engine.moreHelp": "يفوته أقل، ويعرض معه مواضع أكثر تحتاج نظرك.",
+  "engine.older": "إصدارات أقدم للمقارنة",
+  "tfg.stat.summary": "{sentences} جملة، {words} كلمة، وفي {quotes} جملة اقتباس",
+  "study.rowOptions": "خيارات التفريغ",
+  "study.size": "حجم الخط",
+  "study.download": "تنزيل",
   "study.title": "التفريغ",
   "study.intro": "أعطِ التطبيق درسا فيكتبه كاملا مرتبا: محتويات وعناوين، والمتن والشرح، والآيات والأحاديث من كتبها مع درجتها.",
   "study.new": "تفريغ جديد",

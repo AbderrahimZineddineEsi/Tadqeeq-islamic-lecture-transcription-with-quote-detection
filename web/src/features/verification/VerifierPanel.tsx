@@ -64,7 +64,16 @@ export function VerifierPanel({ settings }: { settings: Settings }) {
         </p>
       )}
       {provider === "laya" && <LayaFields settings={settings} />}
-      {provider === "gemini" && <GeminiFields settings={settings} />}
+      {provider === "gemini" && (
+        <details className="opts">
+          <summary>
+            {t("verify.model")}: <span className="font-mono" dir="ltr">{settings.gemini_model}</span>
+          </summary>
+          <div className="flex flex-col gap-3">
+            <GeminiFields settings={settings} />
+          </div>
+        </details>
+      )}
       {provider === "jev" && (
         <div className="field">
           <span className="label">{t("verify.jevModel")}</span>

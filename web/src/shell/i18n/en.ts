@@ -157,7 +157,7 @@ export const en: Record<MessageKey, string> = {
   "tab.view": "Read",
   "tab.edit": "Edit",
   "tab.verify": "Verify",
-  "tab.tafrigh": "Tafrigh",
+  "tab.tafrigh": "Written lesson",
   "tab.export": "Export",
 
   "version.label": "Version",
@@ -937,6 +937,15 @@ export const en: Record<MessageKey, string> = {
   "settings.layaUnload": "Unload",
 
   // the study tafrigh (features/study)
+  "engine.sure": "Most precise",
+  "engine.sureHelp": "Shows what it is sure of, and marks the doubtful ones to check.",
+  "engine.more": "Finds more",
+  "engine.moreHelp": "Misses less, and shows more places that need your eye.",
+  "engine.older": "Older versions, for comparing",
+  "tfg.stat.summary": "{sentences} sentences, {words} words, {quotes} sentences with a quote",
+  "study.rowOptions": "Options of this tafrigh",
+  "study.size": "Text size",
+  "study.download": "Download",
   "study.title": "Tafrigh",
   "study.intro": "Give it a lesson and it writes the whole of it, laid out: contents and headings, matn and sharh, and the ayat and hadiths from their books with their gradings.",
   "study.new": "New tafrigh",

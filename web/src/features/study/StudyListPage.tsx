@@ -4,6 +4,8 @@ import { useI18n, type MessageKey } from "../../shell/i18n";
 import { isUnfinished, useJobAction, useJobStream, type Job } from "../lectures/api";
 import { useCreateStudy, useDeleteStudy, useStudies, useWorkOnStudy, type Study } from "./api";
 import { clock } from "./doc";
+import { MoreIcon } from "../../shell/icons";
+import { Menu } from "../../shell/Menu";
 
 /** Every study tafrigh, and the one form that makes a new one: a link or a file, nothing else to choose. */
 export function StudyListPage() {
@@ -59,17 +61,19 @@ function NewStudyForm() {
           </label>
           {file && <button type="button" className="btn ghost" onClick={() => setFile(null)}>{t("study.noFile")}</button>}
         </div>
-        <div className="row items-end">
-          <div className="field min-w-[200px] flex-1">
-            <label className="label" htmlFor="study-title">{t("study.lessonTitle")}</label>
-            <input id="study-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </div>
-          <div className="field min-w-[200px] flex-1">
-            <label className="label" htmlFor="study-sheikh">{t("study.sheikh")}</label>
-            <input id="study-sheikh" className="input" value={sheikh} onChange={(e) => setSheikh(e.target.value)} />
-          </div>
-          <button type="submit" className="btn primary" disabled={!ready || create.isPending}>{t("study.start")}</button>
-        </div>
+        {ready && (
+            <div className="row items-end">
+              <div className="field min-w-[200px] flex-1">
+                <label className="label" htmlFor="study-title">{t("study.lessonTitle")}</label>
+                <input id="study-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+              </div>
+              <div className="field min-w-[200px] flex-1">
+                <label className="label" htmlFor="study-sheikh">{t("study.sheikh")}</label>
+                <input id="study-sheikh" className="input" value={sheikh} onChange={(e) => setSheikh(e.target.value)} />
+              </div>
+              <button type="submit" className="btn primary" disabled={create.isPending}>{t("study.start")}</button>
+            </div>
+        )}
         <p className="m-0 text-s text-ink-3">{t("study.privacy")}</p>
       </div>
     </form>
@@ -90,15 +94,17 @@ function StudyRow({ study }: { study: Study }) {
         <div className="min-w-0 flex-1">
           {study.ready ? <Link to={`/study/${study.lecture_id}`} className="font-semibold hover:underline">{study.title}</Link> : <b className="font-semibold">{study.title}</b>}
           <div className="text-s text-ink-3">
-            {[study.sheikh, study.duration_s ? clock(study.duration_s) : "", study.ready ? t("study.rowCounts", { quran: counts.quran ?? 0, hadith: counts.hadith ?? 0, doubts: counts.doubts ?? 0 }) : ""].filter(Boolean).join(" · ")}
+            {[study.sheikh, study.duration_s ? clock(study.duration_s) : "", study.ready ? t("study.rowCounts", { quran: counts.quran ?? 0, hadith: counts.hadith ?? 0, doubts: counts.doubts ?? 0 }) : ""].filter(Boolean).join("، ")}
           </div>
         </div>
-        {study.ready && <button className="btn small primary" onClick={() => navigate(`/study/${study.lecture_id}`)}>{t("study.open")}</button>}
+        {study.ready && <button className="btn small" onClick={() => navigate(`/study/${study.lecture_id}`)}>{t("study.open")}</button>}
         {!busy && !study.ready && <button className="btn small" disabled={work.isPending} onClick={() => work.mutate({ id: study.lecture_id })}>{t("study.continue")}</button>}
         {!busy && (
-          <button className="btn small ghost danger" onBlur={() => setSure(false)} onClick={() => (sure ? remove.mutate(study.lecture_id) : setSure(true))}>
-            {t(sure ? "study.deleteSure" : "study.delete")}
-          </button>
+          <Menu label={<MoreIcon />} name={t("study.rowOptions")} className="iconbtn">
+            <button className="btn small ghost danger" onBlur={() => setSure(false)} onClick={() => (sure ? remove.mutate(study.lecture_id) : setSure(true))}>
+              {t(sure ? "study.deleteSure" : "study.delete")}
+            </button>
+          </Menu>
         )}
       </div>
       {study.job && (busy || study.job.status !== "done") && <StudyProgress job={study.job} />}

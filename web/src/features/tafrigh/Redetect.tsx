@@ -1,10 +1,10 @@
+import { ENGINES } from "../settings/engines";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useI18n } from "../../shell/i18n";
 import { isUnfinished, useJobStream, type Job } from "../lectures/api";
 import { useRedetect } from "./api";
 
-const ENGINES = ["v5", "v5:loose", "v4", "v3"];
 
 /** F-109: find the quotes again with a chosen engine before the run. It is the ordinary detection job, and it
  *  replaces the quotes the lecture has now (the edits made by hand in the editor go with them), so it asks twice. When

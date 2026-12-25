@@ -88,6 +88,7 @@ test("stammers are hidden until asked for", async () => {
   renderApp("/study/5");
   await screen.findByText("﴿كُتِبَ عَلَيْكُمُ ٱلصِّيَامُ﴾");
   expect(document.querySelector('[data-w="23"]')).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "View" }));
   await userEvent.click(screen.getByRole("checkbox", { name: "Show stammers" }));
   expect(document.querySelector('[data-w="23"]')).not.toBeNull();
 });
@@ -95,9 +96,11 @@ test("stammers are hidden until asked for", async () => {
 test("a link starts a tafrigh", async () => {
   const calls = server((method, path) => (method === "POST" && path === "/api/study/link" ? json({ study: page.study, job: { id: "j", kind: "study", status: "running", lecture_id: 5, params: {}, progress: {}, result: null, error: null, created_at: "", started_at: null, finished_at: null, updated_at: "" } }, 202) : undefined));
   renderApp("/study");
-  const start = await screen.findByRole("button", { name: "Start" });
-  expect(start).toBeDisabled();
+  await userEvent.type(await screen.findByLabelText("Lesson link (YouTube)"), "not a link");
+  expect(screen.queryByRole("button", { name: "Start" })).toBeNull(); // nothing to start yet
+  await userEvent.clear(screen.getByLabelText("Lesson link (YouTube)"));
   await userEvent.type(screen.getByLabelText("Lesson link (YouTube)"), "https://youtu.be/abc");
+  const start = screen.getByRole("button", { name: "Start" });
   await userEvent.type(screen.getByLabelText("Sheikh"), "فلان");
   await userEvent.click(start);
   await waitFor(() => expect(calls.find((c) => c.path === "/api/study/link")?.body).toEqual({ url: "https://youtu.be/abc", title: null, sheikh: "فلان", whisper: "auto" }));

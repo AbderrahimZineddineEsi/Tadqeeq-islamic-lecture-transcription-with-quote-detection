@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +17,11 @@ async function detectedSample(request: APIRequestContext): Promise<number> {
   const { job } = await (await request.post(`/api/lectures/${lecture.id}/detect`)).json();
   await expect.poll(async () => (await (await request.get(`/api/jobs/${job.id}`)).json()).status, { timeout: 60_000 }).toBe("done");
   return lecture.id;
+}
+
+/** The settings of a run are folded in groups. */
+async function openGroups(page: Page) {
+  for (const group of await page.getByTestId("tfg-settings").locator("summary").all()) await group.click();
 }
 
 function seedRun(lectureId: number, sentences = 8): string {
@@ -39,12 +44,14 @@ test("the sentences and their statistics show before any model call; the cutting
   await expect(sentences.first()).toBeVisible();
   const count = await sentences.count();
   expect(count).toBeGreaterThan(5);
+  await page.getByTestId("tfg-preview").locator("summary").click();
   await expect(page.getByTestId("tfg-stat-sentences")).toHaveText(String(count));
   // no model has been asked for anything
   expect((await (await request.get(`/api/tafrigh/runs?lecture_id=${id}`)).json())).toHaveLength(0);
 
   // max words 10 (F-107). A verse is never cut, so with the quotes as found a long verse stays whole and the screen
   // counts it as "over the limit"; reading the raw text, no sentence is longer than 10 words.
+  await openGroups(page);
   await page.getByTestId("tfg-max").fill("10");
   await expect(page.getByText(/over the limit/)).toBeVisible({ timeout: 10_000 });
   await page.getByRole("button", { name: "Raw text" }).click();

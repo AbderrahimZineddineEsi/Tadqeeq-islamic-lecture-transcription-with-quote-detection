@@ -1,8 +1,7 @@
 import { useI18n, type MessageKey } from "../../shell/i18n";
+import { CURRENT_ENGINES, OLDER_ENGINES } from "./engines";
 import { useDetectionSettings, useUpdateDetectionSettings } from "../corpora/api";
 
-// Brand-free technical names, never translated: the engine versions the old app offered (F-011), and v6.
-const ENGINES = ["v6", "v6:loose", "v5", "v5:loose", "v4", "v3"];
 // F-012: the old app's four choices (its values, which the engine reads)
 const QIRAAT = ["AUTO", "hafs", "warsh", "qaloon"];
 
@@ -19,16 +18,24 @@ export function EnginePanel() {
         <span className="text-xs text-ink-3">{t("settings.engineHelp")}</span>
       </div>
       <div className="panel-b">
-        <div className="field">
-          <span className="label">{t("settings.engineVersion")}</span>
-          <div className="seg" role="group" aria-label={t("settings.engineVersion")}>
-            {ENGINES.map((e) => (
+        <div className="choices" role="group" aria-label={t("settings.engineVersion")}>
+          {CURRENT_ENGINES.map((e) => (
+            <button key={e.id} aria-pressed={s?.engine === e.id} disabled={!s} onClick={() => update.mutate({ engine: e.id })} data-testid={`engine-${e.id}`}>
+              <b>{t(e.name)}</b> <span className="mono">{e.id}</span>
+              <small>{t(e.help)}</small>
+            </button>
+          ))}
+        </div>
+        <details className="opts" open={OLDER_ENGINES.includes(s?.engine ?? "")}>
+          <summary>{t("engine.older")}</summary>
+          <div className="seg" role="group" aria-label={t("engine.older")}>
+            {OLDER_ENGINES.map((e) => (
               <button key={e} aria-pressed={s?.engine === e} disabled={!s} onClick={() => update.mutate({ engine: e })} data-testid={`engine-${e}`}>
                 {e}
               </button>
             ))}
           </div>
-        </div>
+        </details>
         <div className="field">
           <span className="label">{t("settings.qiraat")}</span>
           <select
