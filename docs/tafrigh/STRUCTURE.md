@@ -26,6 +26,10 @@ the list of places the machine is unsure about.
 
 The counter-example is al-Shinqiti's Zad: accurate, but page-long paragraphs with no headings. It is hard to study from.
 
+After a review for note-taking and screenshots (2026-12-25): a heading stands only where a sentence ends; a few read lines
+of the book and their explanation share one heading, so one screenshot holds both; a passage that comes back without
+punctuation is laid out again by another model.
+
 ## Rules that never bend
 
 1. The words are the sheikh's. A model may place marks, never words: code copies the marks and throws the model's

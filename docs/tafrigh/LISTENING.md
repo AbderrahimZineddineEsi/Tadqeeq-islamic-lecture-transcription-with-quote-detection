@@ -31,6 +31,20 @@ Limits of these numbers:
 - **Whisper gives times and a vote**, not text: on the first five minutes of the fiqh lesson it had 18.7% errors
   (wrong + missing + added) against 8.1% for C. It takes about 10 minutes per hour of audio on the laptop's GPU.
 
+## Marking the places to hear (2026-12-25)
+
+A strict review by a bigger model (Gemini Neon) listed 15 errors that matter in each lesson. For the two lessons with a
+human tafrigh we counted how many of them have a mark in their paragraph, and how many marks stand on a real difference
+from the human text:
+
+| Marks | al-Badr: errors met | on a real difference | Ibn Baz: errors met | on a real difference |
+|---|---|---|---|---|
+| Before: one big model reads the whole lesson | 7 of 15 | 39% of 23 | 11 of 15 | 58% of 43 |
+| Now: a small model also reads it in parts of 700 words | 11 of 15 | 46% of 57 | 12 of 15 | 62% of 56 |
+
+A word picked at random stands on a difference 10% (al-Badr) and 25% (Ibn Baz) of the time. So a mark is worth hearing,
+and about a quarter of the errors that matter still have none. "Met" means the same paragraph, not always the same word.
+
 ## Two faults found on the way
 
 - The join between two clips once matched a common phrase and cut 34 words of speech. A join may now lose at most

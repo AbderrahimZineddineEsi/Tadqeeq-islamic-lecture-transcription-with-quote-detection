@@ -21,6 +21,9 @@ log = logging.getLogger("wahy.study")
 
 # Measured on 2026-12-24 (docs/tafrigh/LISTENING.md): 3.1 Flash-Lite on one-minute clips made the fewest errors, so it
 # writes the main text. The second listener must be another model, or the two would make the same mistakes.
+# Free tier, read from the server's own refusals on 2026-12-25: 500 requests a day for each Flash-Lite, 20 for each
+# bigger Flash. Some names share one allowance: 3.1-flash-lite with its preview, 3.5-flash with 3.6, 3.7 with 3.8.
+# An hour of lesson takes about 65 to 90 requests of each Flash-Lite.
 ROLES: dict[str, list[str]] = {
     "listen": ["gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite"],
     "second": ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"],
