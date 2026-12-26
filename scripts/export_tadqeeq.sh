@@ -39,7 +39,7 @@ done < packaging/tadqeeq/exclude.txt
 echo "tadqeeq" > "$TARGET/EDITION"
 cp packaging/tadqeeq/README.md "$TARGET/README.md"
 mkdir -p "$TARGET/docs/screenshots"
-cp packaging/tadqeeq/screenshots/*.png "$TARGET/docs/screenshots/"
+cp packaging/tadqeeq/screenshots/* "$TARGET/docs/screenshots/"
 sed -i 's|<title>.*</title>|<title>تدقيق · Tadqeeq</title>|' "$TARGET/web/index.html"
 
 # nothing of the research may slip through

@@ -2,92 +2,93 @@
 
 # تدقيق · Tadqeeq
 
-**Turn an Islamic lecture into a clean transcript in which every Quranic verse, hadith and dhikr is found, checked and captioned.**
+**Give it an Islamic lecture. It finds every Quran verse and hadith the speaker quotes, checks them, and names the source.**
 
-<img src="packaging/tadqeeq/screenshots/lecture-light.png" alt="Tadqeeq: a lecture transcript with the verses it quotes highlighted, next to the video" width="100%">
+[Start it](#start-it) · [What it does](#what-it-does) · [How well it works](#how-well-it-works) · [Free keys](#keys-optional-and-free)
+
+<a href="packaging/tadqeeq/screenshots/tadqeeq.mp4"><img src="packaging/tadqeeq/screenshots/film.webp" alt="Tadqeeq in one minute" width="100%"></a>
 
 </div>
 
-## What you can do with it
+## What it does
 
-- **Bring a lecture in.** Paste its text, drop a `.txt`, `.srt` or `.vtt` file, paste a YouTube link, or upload an audio or video file.
-- **Get the quotes found for you.** Every verse of the Quran (all 6,236, in the ten Qira'at), about 39,700 hadiths and a list of adhkar are searched for you, even when the speaker quotes only part of them.
-- **Let AI check them.** With an optional free key, an AI model tells real quotes apart from the speaker's own words. It also flags a quote whose start or end was cut off.
-- **Fix anything by hand.** Click a word to jump to it in the video. Add a quote that was missed, move a quote's edges, and undo or redo any change.
-- **Export captions.** Download `SRT`, `VTT` or `ASS` subtitles. A verse or hadith is never split across two captions.
-- **Write it up (Tafrigh).** Turn the transcript into a structured lesson with headings, the text studied and its explanation, then export it as Markdown, HTML or JSON.
+### 1. Bring a lecture in
 
-Everything stays on your computer. The app runs in your browser, in Arabic or English, with a light and a dark theme.
+Paste a YouTube link or text, or drop a recording or a subtitle file (`.txt`, `.srt`, `.vtt`) into the one field on the first page. An 18-minute sermon was written down, searched and checked in under two minutes on an ordinary laptop (the clip is sped up).
+
+<img src="packaging/tadqeeq/screenshots/clip-link.webp" alt="A YouTube link is pasted, the app works, and the finished lecture opens" width="100%">
+
+### 2. Read it like a printed page
+
+Verses are blue, hadiths are brown, and each source stands in the margin on the line where the quote ends. Click a word to hear it. The line of marks under the video shows where the quotes are in the lecture.
+
+<img src="packaging/tadqeeq/screenshots/clip-read.webp" alt="The recording plays, the spoken word is marked, and a click on a hadith opens its source" width="100%">
+
+Every quote opens a card: the text of the book, its number there and, for hadiths, the gradings that the books give. The texts and gradings come from the books, never from an AI. When the app isn't sure, it says so with "please check".
+
+### 3. Let it be checked
+
+An AI model can look at each quote again and tell real quotes from the speaker's own words. The app shows the number of requests and the cost before anything is sent. A machine can cast doubt on a verse, but only you can remove it.
+
+<img src="packaging/tadqeeq/screenshots/clip-verify.webp" alt="Quotes are sent to Gemini and come back with a verdict" width="100%">
+
+### 4. Correct anything by hand
+
+Click the first and the last word of a quote the app missed, and it offers the matching sources. Move the edges of a quote, change its source, correct a word. Every change can be undone.
+
+<img src="packaging/tadqeeq/screenshots/clip-edit.webp" alt="Three words are selected, the matching hadith is offered and inserted, then undone" width="100%">
+
+### 5. Get a written lesson (Tafrigh)
+
+A finished page to read and print: contents, headings, paragraphs, the verses in the script of the mushaf, the hadiths beside the wording of the book. The speaker's own wording is kept, and words that need a second listening are dotted. Download it as PDF, Word, web page or text.
+
+<img src="packaging/tadqeeq/screenshots/clip-lesson.webp" alt="The written lesson follows the sound; a click on a source opens the book's text and grading" width="100%">
+
+### 6. Export captions and text
+
+`SRT`, `VTT` or `ASS` captions with the source in brackets, or the whole lecture as HTML, Markdown, text or JSON. The preview shows exactly the file you download.
+
+<img src="packaging/tadqeeq/screenshots/clip-export.webp" alt="The export page switches between caption and text formats" width="100%">
+
+### Also there
 
 <table>
-  <tr>
-    <td width="50%"><img src="packaging/tadqeeq/screenshots/lectures.png" alt="The lectures screen"><br><sub><b>Lectures:</b> paste text, a subtitle file, a YouTube link or a recording</sub></td>
-    <td width="50%"><img src="packaging/tadqeeq/screenshots/editor.png" alt="The editor"><br><sub><b>Edit:</b> select words to add a quote that was missed</sub></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="packaging/tadqeeq/screenshots/lecture-dark.png" alt="A lecture in the dark theme"><br><sub><b>Dark theme</b></sub></td>
-  </tr>
+<tr><td width="50%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="packaging/tadqeeq/screenshots/sources-dark.webp">
+  <img src="packaging/tadqeeq/screenshots/sources-light.webp" alt="The sources page with a search in the hadith books" width="100%">
+</picture><br><sub><b>Sources:</b> search all 6,236 verses and 51,949 hadith texts, or add your own quotes and adhkar</sub></td>
+<td width="50%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="packaging/tadqeeq/screenshots/settings-dark.webp">
+  <img src="packaging/tadqeeq/screenshots/settings-light.webp" alt="The settings page" width="100%">
+</picture><br><sub><b>Settings:</b> engine, language, theme and keys on one page</sub></td></tr>
+<tr><td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="packaging/tadqeeq/screenshots/lectures-dark.webp">
+  <img src="packaging/tadqeeq/screenshots/lectures-light.webp" alt="The lectures page with one field and the saved lectures" width="100%">
+</picture><br><sub><b>Lectures:</b> everything you brought in, saved on your computer</sub></td>
+<td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="packaging/tadqeeq/screenshots/phone-dark.webp">
+  <img src="packaging/tadqeeq/screenshots/phone-light.webp" alt="Three pages of the app on a phone" width="100%">
+</picture><br><sub><b>On a phone:</b> every page fits a small screen</sub></td></tr>
 </table>
 
-## Use case: Tadqeeq × Daleel — turning scholar archives into verified search datasets
+The app speaks Arabic and English and has a light and a dark theme. The pictures here follow the theme of your GitHub.
 
-Tadqeeq is designed not only as an interactive lecture editor, but as a reusable **verification engine** inside larger Arabic/Islamic pipelines. In [`youtube_fatwas/`](youtube_fatwas/README.md) (**Fatwa Farm**), Tadqeeq merges with **[Daleel](https://github.com/AbderrahimZineddineEsi/daleel)** (our semantic fatwa search engine) to convert raw YouTube playlists and Archive.org collections into clean, timestamped datasets on Hugging Face (`daleel-fatwas`):
+## How well it works
 
-- **Tadqeeq → Daleel:** Raw `Whisper` transcripts on Islamic audio frequently garble recited Quranic verses and hadiths, omit citations, and produce unsearchable blobs on long lectures. Tadqeeq fixes quotes from canonical corpora (`6,236` ayahs across the ten Qira'at + ~`39,700` hadiths + adhkar), uses **Laya** to drop false-positive matches in normal speech, strips boilerplate titles, and slices long lectures at natural pauses with `&t=` / `#t=` source links before embedding with `Qwen3-Embedding-0.6B`.
-- **Pipeline → Tadqeeq:** Every run returns real, word-timed spoken recitations aligned to canonical verses and hadiths, alongside Laya-verified hard negatives (`FALSE`) and boundary flags (`MISSING_START` / `MISSING_END`), continuously expanding Tadqeeq's training and evaluation data across new speakers.
+The current engine, v7, was tested once on eight lectures (13,560 words) that it had never seen. Two AI readers, who did not see the engine's answers, marked every quote for it; no person has checked all their marks:
 
-```mermaid
-flowchart LR
-  S["YouTube / Archive.org"] --> W["Whisper large-v3-turbo (word timings)"]
-  W --> T["Tadqeeq Engine v5 + Laya"]
-  T -->|"Restored quotes, [ref], false positives dropped"| P["Title cleanup + ~3 min pause slices + Qwen3-0.6B"]
-  P -->|"Hugging Face (daleel-fatwas)"| D["Daleel Semantic Search"]
-  T -.->|"Spoken-canonical alignments & hard negatives"| R["Tadqeeq Corpus & Laya Training Data"]
-```
-
-### Real before / after example (`cM5jNb-SQtg` · Sheikh Aziz Farhan Al-Anazi)
-
-- **Title cleaned:** `كيف تكون الكسوة في كفارة اليمين؟ الشيخ عزيز فرحان العنزي` → `كيف تكون الكسوة في كفارة اليمين؟`
-- **Raw Whisper transcript (4 misheard words, no citation):**
-  > …لا **يؤخذكم** الله باللغو في أيمانكم ولكن **يؤخذكم** بما عقدتم الأيمان فكفارته إطعام عشرة مساكين من أوسط ما تطعمون أهلكم أو **كسوته** أو تحرير **رقبه** فمن لم يجد **في الصيام** ثلاثة أيام…
-- **Tadqeeq + Laya output (`answer_tadqeeq` → Daleel `answer`):**
-  > …﴿لَا يُؤَاخِذُكُمُ اللَّهُ بِاللَّغْوِ فِي أَيْمَانِكُمْ وَلَٰكِن يُؤَاخِذُكُم بِمَا عَقَّدتُّمُ الْأَيْمَانَ فَكَفَّارَتُهُ إِطْعَامُ عَشَرَةِ مَسَاكِينَ مِنْ أَوْسَطِ مَا تُطْعِمُونَ أَهْلِيكُمْ أَوْ كِسْوَتُهُمْ أَوْ تَحْرِيرُ رَقَبَةٍ فَمَن لَّمْ يَجِدْ فَصِيَامُ ثَلَاثَةِ أَيَّامٍ﴾ [المائدة: 89]…
-- **What happened:** Engine v5 matched the verse despite ASR errors (`يؤخذكم` → `يُؤَاخِذُكُمُ`, `كسوته` → `كِسْوَتُهُمْ`, `رقبه` → `رَقَبَةٍ`, `في الصيام` → `فَصِيَامُ`), restored the Uthmani script + `[المائدة: 89]`, and Laya confirmed `CORRECT` (`COMPLETE`) while rejecting a redundant overlapping sub-span (`إطعام عشرة مساكين`) as `FALSE`.
-
-### Grave ASR mistakes caught and restored
-
-Speech-to-text (`Whisper`) on Arabic Islamic lectures doesn't just make minor spelling typos — it routinely inverts theology, corrupts Allah's Names, or hallucinates random words inside Quranic verses and hadiths. Tadqeeq matches every quote against canonical sources and verifies it with **Laya**, rescuing transcripts verbatim (real outputs from `fatwas.jsonl` → Daleel `clean.csv`):
-
-| Recording | Raw Whisper ASR output | Restored by Tadqeeq + Laya | What Whisper broke |
+| | v5, before | v7 with Laya, now | the same, with the "please check" list |
 |---|---|---|---|
-| **Al-Fawzan**<br>[`4OeO5QlGgAo`](https://www.youtube.com/watch?v=4OeO5QlGgAo) | وهو الذي في السماء **إلى أم** وفي الأرض | ﴿وَهُوَ الَّذِي فِي السَّمَاءِ **إِلَٰهٌ** وَفِي الْأَرْضِ﴾ [الزخرف: 84] | Turned *"Deity / God"* (`إِلَٰهٌ`) into ***"to a mother"*** (`إلى أم`) inside a creed fatwa |
-| **Al-Fawzan**<br>[`KPNh39sDEKk`](https://www.youtube.com/watch?v=KPNh39sDEKk) | ويبقى وجه ربك **بالجلال والإكره** | ﴿وَيَبْقَىٰ وَجْهُ رَبِّكَ **ذُو الْجَلَالِ وَالْإِكْرَامِ**﴾ [الرحمن: 27] | Turned Allah's Name *"Majesty & Honor"* (`الإكرام`) into ***"hatred / coercion"*** (`الإكره`) |
-| **Al-Fawzan**<br>[`7AuOOjzHSS4`](https://www.youtube.com/watch?v=7AuOOjzHSS4) | آمنتم من في السماء أن **يخصف** بكم الأرض **فإذا تموت** | ﴿أَأَمِنتُم مَّن فِي السَّمَاءِ أَن **يَخْسِفَ** بِكُمُ الْأَرْضَ **فَإِذَا هِيَ تَمُورُ**﴾ [الملك: 16] | Turned *"swallow you… and suddenly it sways"* into ***"then she dies"*** (`فإذا تموت`) |
-| **Al-Fawzan**<br>[`65y7A_Y1D1k`](https://www.youtube.com/watch?v=65y7A_Y1D1k) | **لا تشجد الرحام** إلا إلى ثلاثة المسجد الحرام **ومسجد الزيانة** والمسجد الأقصى | «**لاَ تُشَدُّ الرِّحَالُ** إِلاَّ إِلَى ثَلاَثَةِ مَسَاجِدَ الْمَسْجِدِ الْحَرَامِ **وَمَسْجِدِ الرَّسُولِ صلى الله عليه وسلم** وَمَسْجِدِ الأَقْصَى» [صحيح البخاري (1189)] | Mangled `تُشَدُّ الرِّحَالُ` into gibberish and corrupted *"Mosque of the Messenger"* into `مسجد الزيانة` |
-| **Al-Anazi**<br>[`_rKE_E-TA1I`](https://www.youtube.com/watch?v=_rKE_E-TA1I) | صلاة الليل مثنى مثنى فإذا خشي أحدكم **مصطفى فلوتر** بركعة | «صَلاَةُ اللَّيْلِ مَثْنَى مَثْنَى فَإِذَا خَشِيَ أَحَدُكُمُ **الصُّبْحَ صَلَّى** رَكْعَةً» [صحيح البخاري (990)] | Hallucinated the proper name ***"Mustafa"*** instead of *"dawn \[approaching\], he prays"* |
+| Verses found | 70% | **87%** | **93%** |
+| Hadiths found | 45% | **80%** | **83%** |
+| Shown verses that are real quotes | 93% | 78% | 66% |
+| Shown hadiths that are real quotes | 89% | 81% | 68% |
 
-<details>
-<summary><b>Two more samples: Hadith + false-positive rejection in commentary, and phonetic ASR recovery</b></summary>
+Given the whole Quran as plain text, it names 6,233 of the 6,236 ayat correctly. A real recording, with misheard words, is harder.
 
-1. **Hadith fixed + false-positive Quran candidate filtered out (Sheikh Aziz Farhan Al-Anazi — [`74LDdMviVt4`](https://www.youtube.com/watch?v=74LDdMviVt4)):**
-   - **Raw Whisper:** `…قال كل، واشرب، ولبس، وتصدق من غير إسراف ولا مخيل، قال العلماء هو الذي ينفق ماله كله…`
-   - **Tadqeeq + Laya:** Restored `«كُلْ وَاشْرَبْ وَالْبَسْ وَتَصَدَّقْ فِي غَيْرِ سَرَفٍ وَلَا مَخِيلَةٍ» [بلوغ المرام (1453)]` (`CORRECT`), while rejecting the detector's false match on ordinary commentary `الذي ينفق ماله` → `[البقرة: 264]` (`FALSE`).
+It is built to miss as little as possible, so it also shows some places that are not quotes. The checking step and the editor are there for those. It knows words that differ in other Qira'at (such as «ملك يوم الدين»), and it recognises quotes that were heard or spelled wrongly. Hadiths told only by their meaning are not marked. [The full result and how it was made](docs/engine-v7/CHANGES.md).
 
-2. **Phonetic ASR errors in Quranic recitation (Sheikh Saleh Al-Fawzan — [`00J-eQl5VdI`](https://www.youtube.com/watch?v=00J-eQl5VdI)):**
-   - **Raw Whisper:** `…وأعدوا لهم مستقاكم من قوة ومن رباط الخير…` *(turned «مَّا اسْتَطَعْتُم» into nonsense `مستقاكم` and *"steeds"* «الْخَيْلِ» into *"good"* `الخير`)*
-   - **Tadqeeq + Laya:** `…﴿وَأَعِدُّوا لَهُم مَّا اسْتَطَعْتُم مِّن قُوَّةٍ وَمِن رِّبَاطِ الْخَيْلِ﴾ [الأنفال: 60]…`
-
-</details>
-
-### Measured results across runs
-
-| Run | Volume | Quote Quality (Tadqeeq + Laya) | Daleel & Training Impact |
-|---|---|---|---|
-| **Fawzan 500** *(reviewed)* | 500 fatwas · 370.8 min audio | **96.2%** end-to-end precision · **98.2%** Laya hadith recall | **89.1% hit@1** (**100% hit@5**) in Daleel's reranked YouTube pool across `40,146` fatwas ([RESULTS-500.md](youtube_fatwas/docs/RESULTS-500.md)) |
-| **Fawzan Kaggle Run 1** | 1,543 fatwas · 1,003 min (138 min wall) | 395 `CORRECT` · 88 `FALSE` across 342 fatwas w/ quotes | **2,043** indexed rows in `fawzan-youtube-fatwas` ([KAGGLE-RUN-1.md](youtube_fatwas/docs/KAGGLE-RUN-1.md)) |
-| **Al-Anazi Kaggle Run 2** *(Fatwa Farm UI)* | 102 fatwas · 184.4 min in **16.5 min** (0 failures) | 132 `CORRECT` · 14 `FALSE` · 130 `COMPLETE` (60.8% w/ quotes) | Only **1** mismatch flag; powered Daleel's 300-pair OOD judge benchmark (**95.7%** acc) ([KAGGLE-RUN-2-ANAZI.md](youtube_fatwas/docs/KAGGLE-RUN-2-ANAZI.md)) |
-
-Run the local **Fatwa Farm** control panel (`youtube_fatwas/platform/run.sh`, port `7870`) to inspect playlists or Archive.org collections, filter durations, clean titles, launch directly on Kaggle T4×2, review quotes with synchronized audio/video, and sync straight to Daleel — see the full walkthrough in [`youtube_fatwas/README.md`](youtube_fatwas/README.md).
+**Please read this as a helper, not as a scholar.** A transcript made by a machine can hold mistakes. Check a verse or a hadith in the book before you publish it.
 
 ## Start it
 
@@ -107,15 +108,15 @@ cd Wahy-Transcriber
 ./run.sh
 ```
 
-The first start takes a few minutes: it installs everything and downloads the Quran and hadith texts (about 90 MB). After that it starts in seconds. Your browser opens **http://127.0.0.1:8000** on its own. Press `Ctrl+C` in the terminal to stop the app.
+The first start takes a few minutes: it installs everything and downloads the Quran and the hadith books. After that it starts in seconds. Your browser opens **http://127.0.0.1:8000** on its own. Press `Ctrl+C` in the terminal to stop the app.
 
 **On Windows**, install [WSL](https://learn.microsoft.com/windows/wsl/install) (Ubuntu), open the Ubuntu terminal and follow the same steps.
 
 ## Your first lecture in one minute
 
-1. On the **Lectures** screen, click **Sample lecture**. The verses and hadiths it quotes are highlighted right away.
-2. Click a highlighted quote to see where it comes from. Open **Edit** to change it, or **Export** to download captions.
-3. To use your own lectures, paste text, a YouTube link or a file on the same screen.
+1. On the **Lectures** page, click **Sample lecture**. Its verses and hadiths are marked right away.
+2. Click a marked quote to see where it comes from. Open **Edit** to change it, or **Export** to download captions.
+3. For your own lecture, paste a link or a text into the same field, or drop a file on it.
 
 ## Keys (optional and free)
 
@@ -147,11 +148,23 @@ scripts/dev.sh     # hot reload: server on :8120, web app on :5173
 scripts/test.sh    # every test: server (pytest, ruff), engine (vitest), web (vitest, tsc, eslint, Playwright)
 ```
 
-`server/` is the FastAPI backend (Python 3.12), `engine/` is the quote detection and caption builder (TypeScript, run by Node), and `web/` is the React app. With the app running, the API documents itself at http://127.0.0.1:8000/docs.
+| Folder | What it is |
+|---|---|
+| `engine/` | finds the quotes and builds the captions (TypeScript, run by Node) |
+| `server/` | the backend (FastAPI, Python 3.12) |
+| `web/` | the app you see (React) |
+| `scripts/engine_v6/`, `scripts/laya_v4/` | training and measuring the engine and Laya, our own checking model |
+| `docs/` | reports, decisions and guides ([index](docs/README.md)) |
+
+With the app running, the API documents itself at http://127.0.0.1:8000/docs.
 
 **The developer version (studio).** The same app plus the research tools: the Training data and Request log screens, local Laya and "Save for Laya". Start it with `WAHY_EDITION=studio ./run.sh`. [docs/studio.md](docs/studio.md) covers it, along with Laya fine-tuning and running on Colab.
 
-**Fatwa Farm (`youtube_fatwas/`).** Local Gradio control plane + 2-cell Kaggle T4×2 pipeline connecting Tadqeeq and Daleel over Hugging Face (`daleel-fatwas` datasets). See [youtube_fatwas/README.md](youtube_fatwas/README.md) and [youtube_fatwas/platform/README.md](youtube_fatwas/platform/README.md).
+**Laya.** A small model that judges every finding beside the text of the book, on your own computer (about 1.2 GB of graphics memory). Start with `WAHY_EDITION=studio WAHY_EXTRAS="laya" ./run.sh`. Engine and Laya decide together.
+
+**Tadqeeq × Daleel.** Tadqeeq also prepares the data of [Daleel](https://github.com/AbderrahimZineddineEsi/daleel), our search engine for fatwas: raw transcripts go in, checked and dated quotes come out. [The use case with real examples](docs/daleel.md).
+
+**Fatwa Farm (`youtube_fatwas/`).** The pipeline between the two, for whole playlists on Kaggle. See [youtube_fatwas/README.md](youtube_fatwas/README.md) and [youtube_fatwas/platform/README.md](youtube_fatwas/platform/README.md).
 
 ## Problems?
 

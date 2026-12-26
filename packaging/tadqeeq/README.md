@@ -2,32 +2,93 @@
 
 # تدقيق · Tadqeeq
 
-**Turn an Islamic lecture into a clean transcript in which every Quranic verse, hadith and dhikr is found, checked and captioned.**
+**Give it an Islamic lecture. It finds every Quran verse and hadith the speaker quotes, checks them, and names the source.**
 
-<img src="docs/screenshots/lecture-light.png" alt="Tadqeeq: a lecture transcript with the verses it quotes highlighted, next to the video" width="100%">
+[Start it](#start-it) · [What it does](#what-it-does) · [How well it works](#how-well-it-works) · [Free keys](#keys-optional-and-free)
+
+<a href="docs/screenshots/tadqeeq.mp4"><img src="docs/screenshots/film.webp" alt="Tadqeeq in one minute" width="100%"></a>
 
 </div>
 
-## What you can do with it
+## What it does
 
-- **Bring a lecture in.** Paste its text, drop a `.txt`, `.srt` or `.vtt` file, paste a YouTube link, or upload an audio or video file.
-- **Get the quotes found for you.** Every verse of the Quran (all 6,236, in the ten Qira'at), about 39,700 hadiths and a list of adhkar are searched for you, even when the speaker quotes only part of them.
-- **Let AI check them.** With an optional free key, an AI model tells real quotes apart from the speaker's own words. It also flags a quote whose start or end was cut off.
-- **Fix anything by hand.** Click a word to jump to it in the video. Add a quote that was missed, move a quote's edges, and undo or redo any change.
-- **Export captions.** Download `SRT`, `VTT` or `ASS` subtitles. A verse or hadith is never split across two captions.
-- **Write it up (Tafrigh).** Turn the transcript into a structured lesson with headings, the text studied and its explanation, then export it as Markdown, HTML or JSON.
+### 1. Bring a lecture in
 
-Everything stays on your computer. The app runs in your browser, in Arabic or English, with a light and a dark theme.
+Paste a YouTube link or text, or drop a recording or a subtitle file (`.txt`, `.srt`, `.vtt`) into the one field on the first page. An 18-minute sermon was written down, searched and checked in under two minutes on an ordinary laptop (the clip is sped up).
+
+<img src="docs/screenshots/clip-link.webp" alt="A YouTube link is pasted, the app works, and the finished lecture opens" width="100%">
+
+### 2. Read it like a printed page
+
+Verses are blue, hadiths are brown, and each source stands in the margin on the line where the quote ends. Click a word to hear it. The line of marks under the video shows where the quotes are in the lecture.
+
+<img src="docs/screenshots/clip-read.webp" alt="The recording plays, the spoken word is marked, and a click on a hadith opens its source" width="100%">
+
+Every quote opens a card: the text of the book, its number there and, for hadiths, the gradings that the books give. The texts and gradings come from the books, never from an AI. When the app isn't sure, it says so with "please check".
+
+### 3. Let it be checked
+
+An AI model can look at each quote again and tell real quotes from the speaker's own words. The app shows the number of requests and the cost before anything is sent. A machine can cast doubt on a verse, but only you can remove it.
+
+<img src="docs/screenshots/clip-verify.webp" alt="Quotes are sent to Gemini and come back with a verdict" width="100%">
+
+### 4. Correct anything by hand
+
+Click the first and the last word of a quote the app missed, and it offers the matching sources. Move the edges of a quote, change its source, correct a word. Every change can be undone.
+
+<img src="docs/screenshots/clip-edit.webp" alt="Three words are selected, the matching hadith is offered and inserted, then undone" width="100%">
+
+### 5. Get a written lesson (Tafrigh)
+
+A finished page to read and print: contents, headings, paragraphs, the verses in the script of the mushaf, the hadiths beside the wording of the book. The speaker's own wording is kept, and words that need a second listening are dotted. Download it as PDF, Word, web page or text.
+
+<img src="docs/screenshots/clip-lesson.webp" alt="The written lesson follows the sound; a click on a source opens the book's text and grading" width="100%">
+
+### 6. Export captions and text
+
+`SRT`, `VTT` or `ASS` captions with the source in brackets, or the whole lecture as HTML, Markdown, text or JSON. The preview shows exactly the file you download.
+
+<img src="docs/screenshots/clip-export.webp" alt="The export page switches between caption and text formats" width="100%">
+
+### Also there
 
 <table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/lectures.png" alt="The lectures screen"><br><sub><b>Lectures:</b> paste text, a subtitle file, a YouTube link or a recording</sub></td>
-    <td width="50%"><img src="docs/screenshots/editor.png" alt="The editor"><br><sub><b>Edit:</b> select words to add a quote that was missed</sub></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/screenshots/lecture-dark.png" alt="A lecture in the dark theme"><br><sub><b>Dark theme</b></sub></td>
-  </tr>
+<tr><td width="50%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sources-dark.webp">
+  <img src="docs/screenshots/sources-light.webp" alt="The sources page with a search in the hadith books" width="100%">
+</picture><br><sub><b>Sources:</b> search all 6,236 verses and 51,949 hadith texts, or add your own quotes and adhkar</sub></td>
+<td width="50%"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.webp">
+  <img src="docs/screenshots/settings-light.webp" alt="The settings page" width="100%">
+</picture><br><sub><b>Settings:</b> engine, language, theme and keys on one page</sub></td></tr>
+<tr><td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lectures-dark.webp">
+  <img src="docs/screenshots/lectures-light.webp" alt="The lectures page with one field and the saved lectures" width="100%">
+</picture><br><sub><b>Lectures:</b> everything you brought in, saved on your computer</sub></td>
+<td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/phone-dark.webp">
+  <img src="docs/screenshots/phone-light.webp" alt="Three pages of the app on a phone" width="100%">
+</picture><br><sub><b>On a phone:</b> every page fits a small screen</sub></td></tr>
 </table>
+
+The app speaks Arabic and English and has a light and a dark theme. The pictures here follow the theme of your GitHub.
+
+## How well it works
+
+The current engine, v7, was tested once on eight lectures (13,560 words) that it had never seen. Two AI readers, who did not see the engine's answers, marked every quote for it; no person has checked all their marks:
+
+| | v5, before | v7 with Laya, our checking model | the same, with the "please check" list |
+|---|---|---|---|
+| Verses found | 70% | **87%** | **93%** |
+| Hadiths found | 45% | **80%** | **83%** |
+| Shown verses that are real quotes | 93% | 78% | 66% |
+| Shown hadiths that are real quotes | 89% | 81% | 68% |
+
+Given the whole Quran as plain text, it names 6,233 of the 6,236 ayat correctly. A real recording, with misheard words, is harder.
+
+It is built to miss as little as possible, so it also shows some places that are not quotes. The checking step and the editor are there for those. It knows words that differ in other Qira'at (such as «ملك يوم الدين»), and it recognises quotes that were heard or spelled wrongly. Hadiths told only by their meaning are not marked.
+
+**Please read this as a helper, not as a scholar.** A transcript made by a machine can hold mistakes. Check a verse or a hadith in the book before you publish it.
 
 ## Start it
 
@@ -47,15 +108,15 @@ cd tadqeeq
 ./run.sh
 ```
 
-The first start takes a few minutes: it installs everything and downloads the Quran and hadith texts (about 90 MB). After that it starts in seconds. Your browser opens **http://127.0.0.1:8000** on its own. Press `Ctrl+C` in the terminal to stop the app.
+The first start takes a few minutes: it installs everything and downloads the Quran and the hadith books. After that it starts in seconds. Your browser opens **http://127.0.0.1:8000** on its own. Press `Ctrl+C` in the terminal to stop the app.
 
 **On Windows**, install [WSL](https://learn.microsoft.com/windows/wsl/install) (Ubuntu), open the Ubuntu terminal and follow the same steps.
 
 ## Your first lecture in one minute
 
-1. On the **Lectures** screen, click **Sample lecture**. The verses and hadiths it quotes are highlighted right away.
-2. Click a highlighted quote to see where it comes from. Open **Edit** to change it, or **Export** to download captions.
-3. To use your own lectures, paste text, a YouTube link or a file on the same screen.
+1. On the **Lectures** page, click **Sample lecture**. Its verses and hadiths are marked right away.
+2. Click a marked quote to see where it comes from. Open **Edit** to change it, or **Export** to download captions.
+3. For your own lecture, paste a link or a text into the same field, or drop a file on it.
 
 ## Keys (optional and free)
 
