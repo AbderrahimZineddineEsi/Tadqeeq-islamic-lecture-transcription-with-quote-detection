@@ -209,7 +209,7 @@ def test_the_layer_routes_by_verifier_name_and_reads_keys_at_call_time(db, setti
 
 def test_the_settings_routes_for_models_and_laya(client):
     state = client.app.state
-    laya, gpu, _ = laya_with(configs={"ZenoAbderrahim/laya-wahy-r6-v3_mixed": V3_CONFIG})
+    laya, gpu, _ = laya_with(configs={"ZenoAbderrahim/laya-wahy-r7-r2_base": V3_CONFIG})
     state.ai = AiLayer(state.db, state.settings, gpu, laya=laya)
     state.ai.catalog.transport = Replay(ok("openrouter_models")).transport
 

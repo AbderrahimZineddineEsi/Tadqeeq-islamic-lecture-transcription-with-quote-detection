@@ -19,7 +19,7 @@ from pathlib import Path
 
 BRANCH = "main"
 REPO = "AbderrahimZineddineEsi/Wahy-Transcriber"
-LAYA = "ZenoAbderrahim/laya-wahy-r6-v3_mixed"
+LAYA = "ZenoAbderrahim/laya-wahy-r7-r2_base"
 SPECIALIZED_WHISPER = "Abu-Dju/whisper-large-v3-ar"
 PORT = 8000
 NODE_VERSION = "v24.22.1"      # the engine worker is TypeScript that node runs directly: needs 22.18+

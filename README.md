@@ -84,7 +84,7 @@ The current engine, v7, was tested once on eight lectures (13,560 words) that it
 | Shown verses that are real quotes | 93% | 78% | 66% |
 | Shown hadiths that are real quotes | 89% | 81% | 68% |
 
-**Laya is optional.** It is our small model that checks every quote on your own computer. A plain install works without it: the verses are the same, and 73% instead of 81% of the shown hadiths are real quotes. The new Laya of this table is not online yet.
+**Laya is optional.** It is our small model that checks every quote on your own computer. A plain install works without it: the verses are the same, and 73% instead of 81% of the shown hadiths are real quotes. To add it (a few GB, once), start with `WAHY_EXTRAS="laya" ./run.sh`.
 
 Given the whole Quran as plain text, it names 6,233 of the 6,236 ayat correctly. A real recording, with misheard words, is harder.
 
@@ -162,7 +162,7 @@ With the app running, the API documents itself at http://127.0.0.1:8000/docs.
 
 **The developer version (studio).** The same app plus the research tools: the Training data and Request log screens, local Laya and "Save for Laya". Start it with `WAHY_EDITION=studio ./run.sh`. [docs/studio.md](docs/studio.md) covers it, along with Laya fine-tuning and running on Colab.
 
-**Laya.** A small model that judges every finding beside the text of the book, on your own computer (about 1.2 GB of graphics memory). Engine and Laya decide together.
+**Laya.** A small model that judges every finding beside the text of the book, on your own computer (about 1.2 GB of graphics memory). Engine and Laya decide together. [The model](https://huggingface.co/ZenoAbderrahim/laya-wahy-r7-r2_base).
 
 **Tadqeeq × Daleel.** Tadqeeq also prepares the data of [Daleel](https://github.com/AbderrahimZineddineEsi/daleel), our search engine for fatwas: raw transcripts go in, checked and dated quotes come out. [The use case with real examples](docs/daleel.md).
 

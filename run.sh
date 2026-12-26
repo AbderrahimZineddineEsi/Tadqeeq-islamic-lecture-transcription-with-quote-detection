@@ -8,6 +8,7 @@
 #   PORT=9000 ./run.sh                    use another port
 #   HOST=0.0.0.0 ./run.sh                 let other devices on your network open it
 #   WAHY_EXTRAS="local-asr" ./run.sh      also install local Whisper (transcription on your own NVIDIA GPU, no key)
+#   WAHY_EXTRAS="laya" ./run.sh           also install Laya, which checks every quote on your own computer (torch, a few GB)
 #   WAHY_EDITION=studio ./run.sh          the studio edition (for development and Laya research)
 #   WAHY_EDITION=studio WAHY_EXTRAS="local-asr laya" ./run.sh   the studio with local Laya (torch)
 #   NO_BROWSER=1 ./run.sh                 do not open the browser
@@ -80,6 +81,13 @@ mkdir -p data
 scripts/fetch_corpus.sh data/corpus.json
 # the merged hadith books of engine v7 (about 82 MB, once)
 scripts/fetch_hadiths.sh data/v6/hadiths.json
+# Laya, when it is installed (about 650 MB, once); a checkpoint kept in data/laya is used instead
+case " ${WAHY_EXTRAS:-} " in *" laya "*)
+  ls data/laya/*/rl_agent_config.json >/dev/null 2>&1 || (cd server && uv run python -c "
+from huggingface_hub import snapshot_download
+from wahy.core.ai.laya_local import DEFAULT_CHECKPOINT
+snapshot_download(DEFAULT_CHECKPOINT)") || echo "[note] Laya could not be downloaded now: the app starts without its check." ;;
+esac
 
 # --- 4. start, and open the browser once the server answers ----------------------------------------------------
 # API keys are read by the server itself from the gitignored .env (or saved from the Settings screen).

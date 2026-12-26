@@ -1,7 +1,7 @@
 """Local Laya, the fine-tuned verifier, run through the GPU owner (ADR 0006).
 
     laya.envelope()          # EnvelopeInfo(version=3, options={"passages": True}, questions=["verdict"])
-    laya.load("ZenoAbderrahim/laya-wahy-r6-v3_mixed", device="auto")   # the "load" button (waits for the GPU)
+    laya.load("ZenoAbderrahim/laya-wahy-r7-r2_base", device="auto")   # the "load" button (waits for the GPU)
     laya.verify(items, call=call)          # [Answer, ...], one saved request per item
     laya.unload()                          # frees the GPU
     laya.status()                          # loaded?, checkpoint, device, envelope, VRAM
@@ -37,7 +37,7 @@ from wahy.core.gpu import GpuError, GpuOwner, cuda_card, free_cuda_memory
 
 log = logging.getLogger("wahy.ai.laya")
 
-DEFAULT_CHECKPOINT = "ZenoAbderrahim/laya-wahy-r6-v3_mixed"
+DEFAULT_CHECKPOINT = "ZenoAbderrahim/laya-wahy-r7-r2_base"
 BASE_CHECKPOINT = "convaiinnovations/laya-multilingual"
 CONFIG_FILE = "rl_agent_config.json"
 LOCAL_FOLDER = "laya"  # data/laya/<name>/: checkpoints kept on this computer
