@@ -50,14 +50,15 @@ One test: `uv run pytest -q tests/test_editing.py -k undo`, `npx vitest run src/
 
 Stand-ins to use: `server/tests/fakes.py` (`FakeAsr`, `FakeYoutube`, `FakeEngine`), `ai_helpers.py`, the verifier `fake`, `web/src/test/render.tsx`.
 
-## The two editions and the public product
+## The two editions
 
-This repo is the **studio**: everything. The **product** is a public repo made from it by `scripts/export_tadqeeq.sh`, without research and
-inner documents ([editions.md](../editions.md)). Never edit the product's repo by hand.
+**This is the only repo that is kept** (the owner's decision, 26 December 2026). People install the app from here, and `./run.sh` starts the
+product edition. An older copy without the research, `AbderrahimZineddineEsi/tadqeeq`, was made with `scripts/export_tadqeeq.sh`; it is
+private now and no longer updated. Don't export or push to it unless the owner asks ([editions.md](../editions.md)).
 
 - New research files: list their path in `packaging/tadqeeq/exclude.txt`. `docs/`, `AGENTS.md` and `CLAUDE.md` are listed.
 - The product's README and pictures are in `packaging/tadqeeq/`.
-- `--push` publishes. Only with the owner's yes. Before that, start the export once with its own `./run.sh` in a fresh folder: a
+- If an export is wanted again: `--push` sends it to that repo. Before that, start the export once with its own `./run.sh` in a fresh folder: a
   missing file only shows there.
 
 Big files are releases of this repo, each checked by its sha256: `corpus-v1` (`scripts/fetch_corpus.sh`) and `hadiths-v1`

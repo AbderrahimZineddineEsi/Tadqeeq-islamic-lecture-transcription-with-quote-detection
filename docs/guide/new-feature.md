@@ -85,6 +85,6 @@ width, with the keyboard, with an empty list, with a long note, after a reload. 
 - Run the whole suite of every part you touched; run the others too if you changed something shared (`core/`, `shell/`, `engine/`).
 - New words into `GLOSSARY.md`; a decision that is hard to reverse as `docs/adr/00NN-….md` (what, why, what else was possible).
 - A line about it on the page of this guide that describes the part.
-- A new file that is only for research: a path listed in `packaging/tadqeeq/exclude.txt`, else the public product gets it.
+- A new file that is only for research: a path listed in `packaging/tadqeeq/exclude.txt`, so that an export of the product (paused now) stays without it.
 - The commit says what the user can do now. No AI attribution.
 - Tell the owner what was checked, what wasn't, and what you'd do next. Push only when they said so.

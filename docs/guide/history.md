@@ -6,7 +6,7 @@
 |---|---|
 | to October | the first app: a browser page with all the work inside it. Engines v3, v4, v5. First Laya trainings (runs 1 to 6) |
 | 3 to 8 November | rewrite in 25 phases ([ROADMAP](../rewrite/ROADMAP.md)): server, engine as a package, new web app. The old code is gone; comments with "F-041" or "phase 16" refer to that time ([features.md](../rewrite/features.md)) |
-| 15 November | renamed Tadqeeq; the public product is exported from this repo |
+| 15 November | renamed Tadqeeq; a separate product repo was exported from this one until 26 December, when it was made private and this became the only repo |
 | December | Fatwa Farm: playlists to a searchable set for Daleel (`youtube_fatwas/`, [daleel.md](../daleel.md)) |
 | 24 to 26 December | engines v6 and v7, the merged hadith books, Laya r7 with the joint rule, the written lesson, the new look |
 

@@ -31,14 +31,17 @@ the studio. `scripts/dev.sh`, the tests and the Colab notebook run the studio.
 - Tests run as the studio (`server/tests/conftest.py`, `web/playwright.config.ts`); `test_editions.py` and
   `web/src/edition.test.tsx` check what the product leaves out.
 
-## Publishing the product
+## Exporting the product (paused)
+
+> Since 26 December 2026 this repo is the only one that is kept. The separate product repo is private and not updated; the steps below
+> are for the day it is wanted again.
 
 ```bash
 scripts/export_tadqeeq.sh              # writes the product into ../tadqeeq (only committed files)
 scripts/export_tadqeeq.sh --push       # also commits there and pushes to its origin
 ```
 
-`../tadqeeq` is a clone of the public repo `AbderrahimZineddineEsi/tadqeeq`: each export becomes one commit there
+`../tadqeeq` is a clone of the private repo `AbderrahimZineddineEsi/tadqeeq`: each export becomes one commit there
 ("Tadqeeq from Wahy-Transcriber <sha>"). Develop only here; never edit the product repo by hand, the next export
 replaces it. The product's README and screenshots live in `packaging/tadqeeq/`.
 
