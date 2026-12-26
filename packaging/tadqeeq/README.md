@@ -84,6 +84,8 @@ The current engine, v7, was tested once on eight lectures (13,560 words) that it
 | Shown verses that are real quotes | 93% | 78% | 66% |
 | Shown hadiths that are real quotes | 89% | 81% | 68% |
 
+**Laya is optional.** It is our small model that checks every quote on your own computer. A plain install works without it: the verses are the same, and 73% instead of 81% of the shown hadiths are real quotes. The new Laya of this table is not online yet.
+
 Given the whole Quran as plain text, it names 6,233 of the 6,236 ayat correctly. A real recording, with misheard words, is harder.
 
 It is built to miss as little as possible, so it also shows some places that are not quotes. The checking step and the editor are there for those. It knows words that differ in other Qira'at (such as «ملك يوم الدين»), and it recognises quotes that were heard or spelled wrongly. Hadiths told only by their meaning are not marked.

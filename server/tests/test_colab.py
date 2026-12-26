@@ -333,3 +333,21 @@ def test_the_default_source_is_the_public_release_asset():
     assert "ffe22b8035e0285bb2f44e1824f909ce485ba25fdbcdc07bbf844f7dfdb69f67" in script
     run_sh = (REPO_ROOT / "run.sh").read_text()
     assert "scripts/fetch_corpus.sh" in run_sh and "private" not in run_sh.lower()
+
+
+def test_the_hadith_books_are_downloaded_and_checked(corpus_env, tmp_path):
+    src, env, _ = corpus_env
+    env.update(WAHY_HADITHS_URL=src.as_uri(), WAHY_HADITHS_SHA256=CORPUS_SHA)
+    target = tmp_path / "data" / "v6" / "hadiths.json"
+
+    def run() -> str:
+        return subprocess.run(["bash", str(SCRIPTS / "fetch_hadiths.sh"), str(target)], env=env, capture_output=True,
+                              text=True, timeout=120, check=True).stdout
+
+    src.write_bytes(CORPUS_BYTES[:-5])                                  # cut short: the app starts without it
+    assert "WARNING" in run() and not target.exists()
+    src.write_bytes(CORPUS_BYTES)
+    assert "sha256 checked" in run() and target.read_bytes() == CORPUS_BYTES
+    target.write_text("mine")
+    assert run() == "" and target.read_text() == "mine"
+    assert "scripts/fetch_hadiths.sh" in (REPO_ROOT / "run.sh").read_text()

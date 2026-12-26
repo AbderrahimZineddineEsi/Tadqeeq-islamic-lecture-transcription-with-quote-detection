@@ -78,6 +78,8 @@ for e in ${WAHY_EXTRAS:-}; do extras+=(--extra "$e"); done
 mkdir -p data
 # the Quran and hadith texts (about 90 MB, downloaded once, checked against its sha256: scripts/fetch_corpus.sh)
 scripts/fetch_corpus.sh data/corpus.json
+# the merged hadith books of engine v7 (about 82 MB, once)
+scripts/fetch_hadiths.sh data/v6/hadiths.json
 
 # --- 4. start, and open the browser once the server answers ----------------------------------------------------
 # API keys are read by the server itself from the gitignored .env (or saved from the Settings screen).

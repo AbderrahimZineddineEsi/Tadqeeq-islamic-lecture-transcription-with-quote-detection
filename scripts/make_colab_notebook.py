@@ -213,7 +213,7 @@ background = {
     "node, web app, ffmpeg, tunnel": subprocess.Popen(
         ["bash", "-c", TOOLS], cwd=REPO_DIR, stdout=open(f"{LOGS}/tools.log", "w"), stderr=subprocess.STDOUT),
     "corpus": subprocess.Popen(
-        "scripts/fetch_corpus.sh data/corpus.json" + f" > {LOGS}/corpus.log 2>&1", shell=True, cwd=REPO_DIR),
+        "(scripts/fetch_corpus.sh data/corpus.json; scripts/fetch_hadiths.sh)" + f" > {LOGS}/corpus.log 2>&1", shell=True, cwd=REPO_DIR),
 }
 
 # models: shown in this cell with progress bars, downloaded once into the Hugging Face cache

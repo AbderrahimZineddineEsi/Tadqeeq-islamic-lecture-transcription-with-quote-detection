@@ -152,8 +152,8 @@ themes and a phone.
 
 ## What is not done
 
-- A fresh install still downloads the old books. `data/v6/hadiths.json` (82 MB) and the new Laya (644 MB) are only on the
-  computer they were made on. Without them the app works with the older books and the published Laya.
+- The new Laya (644 MB) is only on the computer it was made on. The hadith books download by themselves
+  ([their sources](HADITH-BOOKS.md)).
 - The final test is small, and its marks were made by AI readers.
 
 ## How it was made
