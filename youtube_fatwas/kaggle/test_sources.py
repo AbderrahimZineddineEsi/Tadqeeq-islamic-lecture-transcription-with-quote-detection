@@ -29,7 +29,7 @@ import slice_lectures as SL  # noqa: E402
 import sources as S  # noqa: E402
 
 FX = HERE / "fixtures" / "archive"
-DALEEL_REPO = Path("/home/zeno/Documents/work/FULL_PROJECTS/binbaz-rag")
+DALEEL_REPO = Path("/home/zeno/Documents/work/flagship_projects/daleel")
 DURUS = "fawzan-durus-cut"
 RADA_A, RADA_V = "أحكام الرضاع - صوتي.zip", "أحكام الرضاع - مرئي.zip"
 
@@ -448,11 +448,11 @@ def test_daleel_categories_and_archive_label():
     cats = _daleel_function(DALEEL_REPO / "scripts/build_extra_dataset.py", "categories")
     assert cats({"group": "أحكام الصيام"}) == "['أحكام الصيام']" and cats({}) == "[]" and cats({"group": ""}) == "[]"
     assert ast.literal_eval(cats({"group": "it's"})) == ["it's"]
-    label = _daleel_function(DALEEL_REPO / "app.py", "link_label_key")
+    label = _daleel_function(DALEEL_REPO / "daleel/web/render.py", "link_label_key")
     assert label("https://archive.org/download/x/a.zip/b.mp3#t=30") == "archive_link"
     assert label("https://www.youtube.com/watch?v=a&t=3s") == "youtube_link" and label("https://binbaz.org.sa/x") == "original_link"
-    app = (DALEEL_REPO / "app.py").read_text(encoding="utf-8")
-    assert '"archive_link": "استمع على archive.org ↗"' in app and '"archive_link": "Listen on archive.org ↗"' in app
+    texts = (DALEEL_REPO / "daleel/web/i18n.py").read_text(encoding="utf-8")
+    assert '"archive_link": "استمع على archive.org ↗"' in texts and '"archive_link": "Listen on archive.org ↗"' in texts
 
 
 if __name__ == "__main__":

@@ -12,8 +12,8 @@
 # Run it as its own unit, outside the editor's cgroup:
 #   systemd-run --user --unit=fatwa-pipeline --collect bash youtube_fatwas/scripts/pipeline.sh 0:300 300:350 ...
 set -u
-REPO=/home/zeno/Documents/work/new_projects/Wahy-Transcriber
-DALEEL=/home/zeno/Documents/work/FULL_PROJECTS/binbaz-rag
+REPO=/home/zeno/Documents/work/flagship_projects/tadqeeq_dev
+DALEEL=/home/zeno/Documents/work/flagship_projects/daleel
 UV=/home/zeno/.local/bin/uv
 W=$REPO/youtube_fatwas/work
 LOG=$W/follower.log

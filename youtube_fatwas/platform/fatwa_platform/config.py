@@ -36,7 +36,7 @@ DEFAULTS: dict = {
     "threshold_min": 20,                             # longer videos are lectures (sliced) or skipped (fatwa mode)
     "slice_min": 3,
     "overlap_s": 20,
-    "daleel_repo": "/home/zeno/Documents/work/FULL_PROJECTS/binbaz-rag",
+    "daleel_repo": "/home/zeno/Documents/work/flagship_projects/daleel",
     "daleel_url": "http://127.0.0.1:7860",
     "daleel_python": "",                             # "" = <daleel_repo>/.venv/bin/python
     "daleel_memory_max": "4G",                       # systemd cap of Daleel's sync and search worker

@@ -6,7 +6,7 @@ Daleel's venv it runs the real build_extra_dataset.py on CPU and loads the resul
 append_extra_datasets with an exclusions.json (load the embedder: run it in a capped unit):
 
     DALEEL_REAL=1 systemd-run --user --unit=reslice-test --collect --wait --pipe -p MemoryMax=4G -p MemorySwapMax=0 \
-        /home/zeno/Documents/work/FULL_PROJECTS/binbaz-rag/.venv/bin/python youtube_fatwas/kaggle/test_notebook_main.py
+        /home/zeno/Documents/work/flagship_projects/daleel/.venv/bin/python youtube_fatwas/kaggle/test_notebook_main.py
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ import notebook_cells as C  # noqa: E402
 import notebook_main as NM  # noqa: E402
 import test_slice_lectures as TS  # noqa: E402
 
-DALEEL_REPO = Path("/home/zeno/Documents/work/FULL_PROJECTS/binbaz-rag")
+DALEEL_REPO = Path("/home/zeno/Documents/work/flagship_projects/daleel")
 FAKE_TOKEN = "hf_FAKEtoken0123456789abcdefFAKE"
 
 
