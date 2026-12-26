@@ -2,7 +2,7 @@
 
 # تدقيق · Tadqeeq
 
-**Give it an Islamic lecture. It finds every Quran verse and hadith the speaker quotes, checks them, and names the source.**
+**Give it an Islamic lecture. It finds the Quran verses and hadiths the speaker quotes, checks them, and names the source.**
 
 [Start it](#start-it) · [What it does](#what-it-does) · [How well it works](#how-well-it-works) · [Free keys](#keys-optional-and-free)
 

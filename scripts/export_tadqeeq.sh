@@ -43,7 +43,7 @@ cp packaging/tadqeeq/screenshots/* "$TARGET/docs/screenshots/"
 sed -i 's|<title>.*</title>|<title>تدقيق · Tadqeeq</title>|' "$TARGET/web/index.html"
 
 # nothing of the research may slip through
-leaks="$(cd "$TARGET" && { ls -d server/wahy/laya notebooks graphify-out data/media_cache 2>/dev/null || true; find . -name '*.ipynb' -not -path './.git/*'; })"
+leaks="$(cd "$TARGET" && { ls -d server/wahy/laya youtube_fatwas scripts/engine_v6 scripts/laya_v4 notebooks graphify-out data/media_cache 2>/dev/null || true; find . -name '*.ipynb' -not -path './.git/*'; })"
 [ -z "$leaks" ] || { echo "[!] research files left in the export:" >&2; echo "$leaks" >&2; exit 1; }
 
 echo "exported $(git archive HEAD | tar -t | grep -v '/$' | grep -cvFf <(grep -v '^#' packaging/tadqeeq/exclude.txt | sed '/^ *$/d') || true) files"

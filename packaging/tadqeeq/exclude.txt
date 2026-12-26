@@ -28,3 +28,9 @@ server/tests/test_colab.py
 # the export itself
 packaging
 scripts/export_tadqeeq.sh
+
+# training and measuring the engine and Laya; the Fatwa Farm (playlists on Kaggle, for Daleel)
+scripts/engine_v6
+scripts/laya_v4
+scripts/engine_meaning
+youtube_fatwas
