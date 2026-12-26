@@ -152,7 +152,7 @@ themes and a phone.
 
 ## What is not done
 
-- Laya is not part of a plain install, because it needs torch (a few GB): start with `WAHY_EXTRAS="laya" ./run.sh`. The hadith books
+- Laya is not part of a plain install, because it needs torch (a few GB): start once with `WAHY_EXTRAS="laya" ./run.sh`. The hadith books
   download by themselves ([their sources](HADITH-BOOKS.md)); the new Laya is
   [on Hugging Face](https://huggingface.co/ZenoAbderrahim/laya-wahy-r7-r2_base).
 - The final test is small, and its marks were made by AI readers.

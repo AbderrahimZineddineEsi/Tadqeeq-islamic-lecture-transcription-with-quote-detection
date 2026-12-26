@@ -4,7 +4,7 @@ Laya is a small model (made from [laya-multilingual](https://github.com/convaiin
 computer, free and without the internet. She reads one finding with the words around it and the text of the book, and answers with three
 probabilities: a real quote (`CORRECT`), the speaker's own words (`FALSE`), can't tell (`NOT_SURE`). Under a second for each on a GTX 1050.
 
-She needs the `laya` extra (torch, a few GB): `WAHY_EXTRAS="laya" ./run.sh`. Without it the app works, with the engine alone.
+She needs the `laya` extra (torch, a few GB): `WAHY_EXTRAS="laya" ./run.sh`, once; later a plain `./run.sh` keeps her. Without it the app works, with the engine alone.
 
 ## Which model is used
 

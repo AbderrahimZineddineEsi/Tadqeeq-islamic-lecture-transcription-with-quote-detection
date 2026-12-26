@@ -9,7 +9,7 @@ books (about 170 MB, once), start on port 8000.
 |---|---|
 | the product | `./run.sh` |
 | the studio (research screens) | `WAHY_EDITION=studio ./run.sh` |
-| with local Laya / local Whisper | `WAHY_EXTRAS="laya" ./run.sh`, `WAHY_EXTRAS="local-asr laya" ./run.sh` |
+| with local Laya / local Whisper | `WAHY_EXTRAS="laya" ./run.sh`, `WAHY_EXTRAS="local-asr laya" ./run.sh`; needed once |
 | another port, no browser window | `PORT=9000 NO_BROWSER=1 ./run.sh` |
 | coding with hot reload | `scripts/dev.sh` → http://127.0.0.1:5173 |
 | a try without touching the real data | see below |
@@ -70,7 +70,7 @@ HadeethEnc's texts may be passed on only unchanged and with its name and version
 | Trap | What happens, and what to do |
 |---|---|
 | Memory | the loaded engine takes 1.5 to 3 GB, training and Laya more. On the owner's laptop (15 GB, GTX 1050 with 3 GB): one heavy thing at a time, Node with `--max-old-space-size=3500` or less |
-| `./run.sh` without `WAHY_EXTRAS` after one with it | `uv sync` removes the extra packages again (torch), so Laya's check is gone until you start with the extra |
+| `uv sync` by hand without `--extra laya` | removes Laya and torch again. `./run.sh` keeps what is installed (`scripts/wanted_extras.sh`); `WAHY_EXTRAS=none ./run.sh` takes it out on purpose |
 | A git worktree whose `node_modules` is a link to the main folder | `npm ci` and `./run.sh` would work inside the other folder. Use `npx`, or start uvicorn yourself |
 | `data/` is empty in a new clone or worktree | `scripts/fetch_corpus.sh`, `scripts/fetch_hadiths.sh` |
 | Changed `web/src`, but the page at 8000 is old | `run.sh` serves `web/dist`: build again. In development use 5173 |
