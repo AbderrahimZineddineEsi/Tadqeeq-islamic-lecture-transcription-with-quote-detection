@@ -107,7 +107,7 @@ def runner_cell() -> str:
         "SRC = pathlib.Path('/tmp/src/tadqeeq')\n"
         "if not SRC.exists():\n"
         f"    subprocess.run(['git', 'clone', '--depth', '1', '-b', {branch!r},\n"
-        "                    'https://github.com/AbderrahimZineddineEsi/Wahy-Transcriber.git', str(SRC)], check=True)\n"
+        "                    'https://github.com/AbderrahimZineddineEsi/Tadqeeq-islamic-lecture-transcription-with-quote-detection.git', str(SRC)], check=True)\n"
         "exec(open(SRC / 'youtube_fatwas/kaggle/notebook_main.py').read())\n")
 
 

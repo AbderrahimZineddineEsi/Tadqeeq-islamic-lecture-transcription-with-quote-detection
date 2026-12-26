@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 
 BRANCH = "main"
-REPO = "AbderrahimZineddineEsi/Wahy-Transcriber"
+REPO = "AbderrahimZineddineEsi/Tadqeeq-islamic-lecture-transcription-with-quote-detection"
 LAYA = "ZenoAbderrahim/laya-wahy-r7-r2_base"
 SPECIALIZED_WHISPER = "Abu-Dju/whisper-large-v3-ar"
 PORT = 8000

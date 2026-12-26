@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 
-REPO_URL = "https://github.com/AbderrahimZineddineEsi/Wahy-Transcriber.git"
+REPO_URL = "https://github.com/AbderrahimZineddineEsi/Tadqeeq-islamic-lecture-transcription-with-quote-detection.git"
 BRANCH = "youtube-fatwas"
 
 # name: (default, comment). Order = the order in the settings cell. notebook_main.py reads the same table.

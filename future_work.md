@@ -241,7 +241,7 @@ Since the current engine prioritizes recall, do not optimize only for F1. Report
 
 ## Models and Resources
 
-- [Tahqeeq repository](https://github.com/AbderrahimZineddineEsi/Wahy-Transcriber)
+- [Tahqeeq repository](https://github.com/AbderrahimZineddineEsi/Tadqeeq-islamic-lecture-transcription-with-quote-detection)
 - [QDetect Quran Detector](https://github.com/SElBeltagy/Quran_Detector)
 - [Specialized Whisper Large V3 Arabic](https://huggingface.co/Abu-Dju/whisper-large-v3-ar)
 - [Quran/Hadith ASR resource and training code](https://github.com/DrAliGomaa/quran-hadith-asr)

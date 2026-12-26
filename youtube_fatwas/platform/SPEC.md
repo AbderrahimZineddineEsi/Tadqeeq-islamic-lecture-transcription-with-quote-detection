@@ -15,7 +15,7 @@ Hard rules for everyone:
 - Don't use `rm -rf` with variables; delete exact paths.
 - Repos: Tadqeeq = `/home/zeno/Documents/work/new_projects/Wahy-Transcriber` (branch `youtube-fatwas`),
   Daleel = `/home/zeno/Documents/work/FULL_PROJECTS/binbaz-rag` (branch `youtube-fatwas`, has its own `.venv` with
-  sentence-transformers, gradio, torch). GitHub: `AbderrahimZineddineEsi/Wahy-Transcriber`, `AbderrahimZineddineEsi/daleel`.
+  sentence-transformers, gradio, torch). GitHub: `AbderrahimZineddineEsi/Tadqeeq-islamic-lecture-transcription-with-quote-detection`, `AbderrahimZineddineEsi/daleel`.
   HF user `ZenoAbderrahim`, Kaggle user `abderrahimzineddine`.
 
 ## 1. Data model (HF dataset repo per Daleel dataset, tag `daleel-fatwas`)

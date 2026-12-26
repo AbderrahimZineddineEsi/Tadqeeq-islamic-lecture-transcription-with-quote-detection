@@ -105,8 +105,8 @@ You need three free tools. Install them once:
 Then download the app and start it:
 
 ```bash
-git clone https://github.com/AbderrahimZineddineEsi/Wahy-Transcriber.git
-cd Wahy-Transcriber
+git clone https://github.com/AbderrahimZineddineEsi/Tadqeeq-islamic-lecture-transcription-with-quote-detection.git tadqeeq
+cd tadqeeq
 ./run.sh
 ```
 
@@ -172,7 +172,7 @@ With the app running, the API documents itself at http://127.0.0.1:8000/docs.
 
 - **"Node.js is too old"**: install the LTS version from [nodejs.org](https://nodejs.org) and run `./run.sh` again.
 - **Audio or YouTube fails**: check that `ffmpeg` is installed (`ffmpeg -version`) and that a Groq key is set in **Settings**.
-- **The app shows an error**: open its **Error report** and press **Copy**, then paste it into a [new issue](https://github.com/AbderrahimZineddineEsi/Wahy-Transcriber/issues).
+- **The app shows an error**: open its **Error report** and press **Copy**, then paste it into a [new issue](https://github.com/AbderrahimZineddineEsi/Tadqeeq-islamic-lecture-transcription-with-quote-detection/issues).
 
 ## Credits
 

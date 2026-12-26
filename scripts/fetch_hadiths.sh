@@ -10,7 +10,7 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 TARGET="${1:-data/v6/hadiths.json}"
-URL="${WAHY_HADITHS_URL:-https://github.com/AbderrahimZineddineEsi/Wahy-Transcriber/releases/download/hadiths-v1/hadiths.json}"
+URL="${WAHY_HADITHS_URL:-https://github.com/AbderrahimZineddineEsi/Tadqeeq-islamic-lecture-transcription-with-quote-detection/releases/download/hadiths-v1/hadiths.json}"
 SHA256="${WAHY_HADITHS_SHA256:-0d6bc328d5dd46bc855cec6bcd6872659d0b0f4e99ba9ebaea7ec95ca5a96cab}"
 PART="$TARGET.part"
 
