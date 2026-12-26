@@ -1,5 +1,6 @@
 """review on the real dataset (read only) and on a synthetic lecture run with passages; daleel.datasets() on the
 real Daleel folder; the Daleel search worker for real only with RUN_HEAVY=1 (~3 GB RAM)."""
+import ast
 import json
 
 import pandas as pd
@@ -61,6 +62,30 @@ def test_daleel_datasets_local():
     hf = df[df["repo"] == FAWZAN_REPO]
     if len(hf):
         assert set(hf["run"]) <= {"2026-11-30_PLLDw9qEkVzfY_first-500_local", RUN1}
+
+
+def test_daleel_still_has_what_we_import():
+    """The worker and sync() import from Daleel's own code: a file moved there must fail here, not at the first search.
+    Reads the files only (no torch)."""
+    if not (daleel.daleel_dir() / "daleel").is_dir():
+        pytest.skip("no Daleel here")
+    code = daleel.WORKER.read_text(encoding="utf-8") + daleel.SYNC_CODE.replace("; ", "\n")
+    imports = [n for n in ast.walk(ast.parse(code)) if isinstance(n, ast.ImportFrom) and n.module.startswith("daleel.")]
+    assert len(imports) == 3
+    for node in imports:
+        tree = ast.parse((daleel.daleel_dir() / (node.module.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
+        there = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        there |= {t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+        assert {a.name for a in node.names} <= there
+
+
+@pytest.mark.heavy
+def test_daleel_sync_real_without_datasets(monkeypatch):
+    """The real sync command in Daleel's venv, with nothing to download."""
+    monkeypatch.setenv("DALEEL_EXTRA_AUTHORS", "")
+    monkeypatch.setenv("DALEEL_EXTRA_DATASETS", "")
+    r = daleel.sync(timeout=120)
+    assert r["ok"], r["output"]
 
 
 @pytest.mark.heavy

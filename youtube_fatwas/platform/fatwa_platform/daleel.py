@@ -2,8 +2,8 @@
 
 Daleel (`config.get("daleel_repo")`, its own `.venv`) loads its main corpus plus every folder with clean.csv +
 embeddings.pt under `data/extra/` (by hand) and `data/extra/hf/<owner>__<name>/` (HF datasets tagged
-`daleel-fatwas`, downloaded by `app.sync_hf_extra_datasets`). Folders load in sorted path order and a link already
-loaded is skipped, so `datasets()` reports how many rows of each folder Daleel will really add.
+`daleel-fatwas`, downloaded by Daleel's `corpus.sync_hf_extra_datasets`). Folders load in sorted path order and a link
+already loaded is skipped, so `datasets()` reports how many rows of each folder Daleel will really add.
 
 Heavy work runs in Daleel's venv under a capped systemd scope (`systemd-run --user --scope -p MemoryMax=4G
 -p MemorySwapMax=0`). A scope inherits this process's environment, so the HF token (when set) reaches Daleel through
@@ -27,6 +27,8 @@ from . import config, hub
 
 WORKER = Path(__file__).with_name("daleel_worker.py")
 MIN_FREE_GB = 4.0
+SYNC_CODE = ("import sys; sys.path.insert(0, '.'); from pathlib import Path; "
+             "from daleel.corpus import sync_hf_extra_datasets; sync_hf_extra_datasets(Path('data'))")
 
 
 def daleel_dir() -> Path:
@@ -115,10 +117,8 @@ def app_status() -> dict:
 
 def sync(timeout: int = 1800) -> dict:
     """Run Daleel's own `sync_hf_extra_datasets(data/)` in its venv under a capped scope. Returns {ok, output}."""
-    code = ("import sys; sys.path.insert(0, '.'); from pathlib import Path; import app; "
-            "app.sync_hf_extra_datasets(Path('data'))")
     unit = f"tadqeeq-daleel-sync-{int(time.time())}"
-    cmd = _scope(unit) + [str(config.daleel_python()), "-c", code]
+    cmd = _scope(unit) + [str(config.daleel_python()), "-c", SYNC_CODE]
     p = subprocess.run(cmd, cwd=daleel_dir(), env=_env(), capture_output=True, text=True, timeout=timeout)
     lines = [x for x in (p.stdout + "\n" + p.stderr).splitlines() if x.strip()]
     keep = [x for x in lines if x.startswith(("Synced", "Notice", "Error", "Traceback")) or "Error" in x]

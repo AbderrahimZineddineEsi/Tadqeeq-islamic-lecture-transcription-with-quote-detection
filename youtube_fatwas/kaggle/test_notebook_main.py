@@ -468,7 +468,7 @@ def real_reslice_and_daleel_load() -> None:
     print("daleel build:", {k: meta[k] for k in ("n_rows", "n_passages", "n_truncated", "encode_s", "median_tokens")})
     # Daleel's loader: data/extra/hf/<owner>__<name>/runs/<run>/daleel/ + exclusions.json at the dataset root
     sys.path.insert(0, str(DALEEL_REPO))
-    import app as daleel_app
+    from daleel.corpus import append_extra_datasets
     data = d / "daleel_data"
     run = data / "extra" / "hf" / "u__test-lectures" / "runs" / "R1" / "daleel"
     run.mkdir(parents=True)
@@ -482,7 +482,7 @@ def real_reslice_and_daleel_load() -> None:
         {"links": {link: {"reason": "test", "at": "2026-12-01T00:00:00+00:00"} for link in hidden}}))
     main_df = pd.DataFrame({"fatwa_id": [0, 1], "source": ["Ibn Baz", "Ibn Baz"], "links": ["a", "b"]})
     main_emb = torch.nn.functional.normalize(torch.randn(2, emb.shape[1]), dim=1)
-    new_df, new_emb = daleel_app.append_extra_datasets(data, main_df, main_emb)
+    new_df, new_emb, _sources = append_extra_datasets(data, main_df, main_emb)
     assert len(new_df) == 2 + len(df) - 2 and new_emb.shape[0] == len(new_df)
     assert not set(hidden) & set(new_df["links"])          # hidden in the hand-made copy too (union of exclusions)
     print("daleel load ok:", len(new_df) - 2, "rows loaded,", len(hidden), "excluded")

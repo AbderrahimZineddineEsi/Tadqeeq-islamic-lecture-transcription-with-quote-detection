@@ -1,6 +1,6 @@
 """Daleel search worker: runs in DALEEL's venv (not the platform's), started by daleel.py under a capped systemd scope.
 
-Loads Daleel's corpus exactly as the app does (`app.load_project_assets`: main corpus + every data/extra/ folder) and
+Loads Daleel's corpus exactly as the app does (`daleel.corpus.load_corpus`: main corpus + every data/extra/ folder) and
 the Qwen3 embedder, then answers JSON lines on stdin, one JSON line each on stdout:
 
     {"cmd": "search", "id": 1, "q": "...", "k": 10, "source": "Saleh Al-Fawzan (YouTube)"|null, "repo": "owner/name"|null}
@@ -38,19 +38,21 @@ def main() -> None:
 
     t0 = time.time()
     try:
-        sys.path.insert(0, a.daleel)
+        sys.path.insert(0, a.daleel)   # before this folder, which has a daleel.py of its own
         os.chdir(a.daleel)
         import numpy as np
         import pandas as pd
         import torch
-        import app  # Daleel's app.py
+        from daleel.config import EMBEDDER_MAX_SEQ_LENGTH, EMBEDDER_MODEL_NAME, EXTRA_DATASETS_DIRNAME
+        from daleel.corpus import load_corpus
         from sentence_transformers import SentenceTransformer
 
         torch.set_num_threads(max(1, (os.cpu_count() or 2) // 2))
         data_dir = Path(a.data_dir or Path(a.daleel) / "data")
-        df, emb, _ = app.load_project_assets(data_dir)
-        model = SentenceTransformer(app.EMBEDDER_MODEL_NAME, device=a.device)
-        model.max_seq_length = app.EMBEDDER_MAX_SEQ_LENGTH
+        corpus = load_corpus(data_dir)
+        df, emb = corpus.df, corpus.embeddings
+        model = SentenceTransformer(EMBEDDER_MODEL_NAME, device=a.device)
+        model.max_seq_length = EMBEDDER_MAX_SEQ_LENGTH
     except Exception as e:
         send({"ready": False, "error": f"{type(e).__name__}: {e}"[:500]})
         return
@@ -60,7 +62,7 @@ def main() -> None:
 
     def links_of(repo: str) -> set:
         if repo not in repo_links:
-            root = data_dir / app.EXTRA_DATASETS_DIRNAME / "hf" / repo.replace("/", "__")
+            root = data_dir / EXTRA_DATASETS_DIRNAME / "hf" / repo.replace("/", "__")
             s: set = set()
             for csv in root.rglob("clean.csv"):
                 if ".cache" not in csv.parts:
