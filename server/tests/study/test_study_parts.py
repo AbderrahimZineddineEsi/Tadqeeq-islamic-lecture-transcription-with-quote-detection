@@ -580,3 +580,17 @@ def test_a_verse_inside_a_hadith_is_a_verse():
     quotes, _ = judge([around, verse], said, set(), {}, NoGradings())
     assert [(q.type, q.i, q.j) for q in quotes] == [("hadith", 0, 6), ("quran", 6, 11), ("hadith", 11, len(said.words))]
     assert quotes[2].book.startswith("أما بعد") and len({q.id for q in quotes}) == 3
+
+
+def test_a_short_verse_the_engine_left_inside_its_hadith(tmp_path):
+    import json
+
+    from wahy.features.study.mushaf import Mushaf
+    path = tmp_path / "corpus.json"
+    rows = [{"s": 1, "a": 4, "t": "مَالِكِ يَوْمِ الدِّينِ", "surahName": "الفاتحة"}]
+    path.write_text(json.dumps({"version": "2", "ayat": rows, "hadiths": []}, ensure_ascii=False), "utf-8")
+    text = "قسمت الصلاة بيني فإذا قال العبد مالك يوم الدين قال مجدني عبدي وفوض"
+    f = finding(0, 13, text, band="VERIFIED", ref="صحيح مسلم (878)")
+    f["embeddedQuran"] = [{"tStart": 6, "tEnd": 9, "displayRef": "الفاتحة: 4"}]
+    quotes, _ = judge([f], engine_words(heard(text)), set(), {}, NoGradings(), Mushaf(path))
+    assert [(q.type, q.i, q.j) for q in quotes] == [("hadith", 0, 6), ("quran", 6, 9), ("hadith", 9, 13)]

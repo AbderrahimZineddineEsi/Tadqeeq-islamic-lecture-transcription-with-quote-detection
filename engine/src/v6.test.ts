@@ -166,6 +166,25 @@ describe("engine v6", () => {
     const id = (n: string) => [...engine.units.keys()].find((k: string) => k.endsWith(n)) as string;
     const spans = (all: any[]) => engine.select(all, said.map((t: any) => ({ ...t })), said.map((t: any) => t.norm)).map((f: any) => [f.unitId, f.tStart, f.tEnd]);
     const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+    const verse = (id: string, tokens: number[], raw: number) => ({ ...candidate(id, tokens, raw), kind: "QURAN" });
+    const kinds = (all: any[]) => engine.select(all, said.map((t: any) => ({ ...t })), said.map((t: any) => t.norm))
+      .map((f: any) => [f.sourceType, f.segments, (f.embeddedQuran ?? []).map((q: any) => [q.tStart, q.tEnd])]);
+    it("takes a verse out of the hadith that holds it, also when the hadith comes in parts", () => {
+      const hadith = candidate(id("Tirmidhi:2"), [...range(0, 5), ...range(12, 30)], 60);
+      expect(kinds([hadith, verse(id("17:33"), range(16, 22), 20)])).toEqual([
+        ["HADITH", [[0, 6], [12, 16]], []], ["QURAN", [[16, 23]], []], ["HADITH", [[23, 31]], []]]);
+    });
+    it("gives a word that two verses share to the surer one", () => {
+      const [first, second] = [verse(id("17:33"), range(3, 9), 30), { ...verse(id("50:33"), range(9, 15), 30), p: 0.99 }];
+      expect(kinds([first, second])).toEqual([["QURAN", [[3, 9]], []], ["QURAN", [[9, 16]], []]]);
+      expect(kinds([verse(id("17:33"), [6, 9], 12), second])).toEqual([["QURAN", [[9, 16]], []]]);   // nothing else is left of it
+      expect(kinds([{ ...first, p: 0.995 }, second])).toEqual([["QURAN", [[3, 10]], []], ["QURAN", [[10, 16]], []]]);
+    });
+    it("leaves a short verse inside the hadith, and cuts one that only touches it", () => {
+      const hadith = candidate(id("Tirmidhi:2"), [...range(0, 5), ...range(12, 30)], 60);
+      expect(kinds([hadith, verse(id("17:33"), range(16, 18), 20)])).toEqual([["HADITH", [[0, 6], [12, 31]], [[16, 19]]]]);
+      expect(kinds([hadith, verse(id("17:33"), range(28, 33), 20)])).toEqual([["HADITH", [[0, 6], [12, 28]], []], ["QURAN", [[28, 34]], []]]);
+    });
 
     it("keeps a quote that stands inside the explanation of a longer one", () => {
       expect(spans([candidate(id("Bukhari:3"), [...range(2, 7), ...range(20, 26)], 90), candidate(id("Tirmidhi:2"), range(11, 15), 30)]))

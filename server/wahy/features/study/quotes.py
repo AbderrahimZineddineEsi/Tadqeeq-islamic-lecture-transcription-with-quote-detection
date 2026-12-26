@@ -179,6 +179,13 @@ def judge(findings: list[dict[str, Any]], said: Said, spans: set[int], units: di
     quotes: list[Quote] = []
     maybe: list[dict[str, Any]] = []
     taken: set[int] = set()
+    for f in findings if mushaf else []:                        # a short verse that the engine left inside its hadith
+        for v in (f.get("embeddedQuran") or []) if _sure(f) else []:
+            covered = [said.owner[k] for k in range(v["tStart"], min(v["tEnd"], len(said.words)))]
+            ayah = mushaf.find([w["word"] for w in said.words[v["tStart"]:v["tEnd"]]]) if covered else None
+            if ayah and not any(x in taken for x in range(covered[0], covered[-1] + 1)):
+                quotes.append(_ayah(ayah, covered[0], covered[-1] + 1, " ".join(w["word"] for w in said.words[v["tStart"]:v["tEnd"]])))
+                taken.update(range(covered[0], covered[-1] + 1))
     for n, f in enumerate(sorted(findings, key=lambda f: (not _sure(f), f.get("sourceType") != "QURAN", f["wordStartIdx"]))):
         kind = {"QURAN": "quran", "HADITH": "hadith"}.get(f.get("sourceType", ""), "dhikr")
         quran = kind == "quran"

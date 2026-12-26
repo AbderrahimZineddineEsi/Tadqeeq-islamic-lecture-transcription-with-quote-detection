@@ -25,6 +25,7 @@ export interface Candidate {
   v5: Any | null;            // v5's group for the same words, accepted or not
   features: number[];
   p: number;
+  tidy?: boolean;            // its edges are already as they are shown
 }
 
 /** Five words of a verse in a row that are not everyday speech are the Quran, whatever stands around them. The model
@@ -310,21 +311,64 @@ export class WahyEngineV6 extends Base {
       }
       inside.set(g, verses.filter((q) => q.top.s >= g.top.s && q.top.e <= g.top.e && accepted(q.top) && accepted(g.top)));
     }
+    if (this.v7) return this.versesOutside(chosen, accepted, tokens, words);
     const embedded = new Set([...inside.values()].flat());
     for (const g of chosen) {
       if (!g.members.length || embedded.has(g)) continue;
       const d = this.finding(g, tokens, words);
-      if (this.v7 && g.top.kind === "HADITH" && words.slice(d.tStart, d.tEnd).every((w) => BASMALA.has(w))) continue;   // it opens many letters in the books
       const verse = (inside.get(g) ?? []).map((q) => this.finding(q, tokens, words));
       if (verse.length && d.segments.length === 1) {
-        d.embeddedQuran = verse.map((q: Any) => ({
-          tStart: q.tStart, tEnd: q.tEnd, qStart: q.qSegments[0][0], qEnd: q.qSegments[0][1], unitId: q.unitId,
-          displayRef: q.displayRef, canonical: q.canonicalSegments.join(" "),
-        }));
+        d.embeddedQuran = verse.map(asEmbedded);
       } else out.push(...verse);
       out.push(d);
     }
     return out.sort((a, b) => a.tStart - b.tStart || b.totalScore - a.totalScore);
+  }
+
+  /** The findings of v7, where a verse and a hadith never claim the same word: what starts inside another quote is not
+   *  drawn, and a verse must never be lost. A short verse stays inside the hadith; one of OWN_VERSE words or more, or
+   *  one that only touches a part of the hadith, is a finding of its own and the hadith is what stands around it. */
+  versesOutside(chosen: Group[], accepted: (c: Candidate) => boolean, tokens: Any[], words: string[]): Any[] {
+    const out: Any[] = [], embedded = new Set<Any>();
+    const verses = this.versesApart(chosen.filter((g) => g.top.kind === "QURAN" && g.members.length), tokens, words);
+    const kept = verses.filter((q) => !q.needsCheck);
+    for (const g of chosen) {
+      if (g.top.kind !== "HADITH" || !g.members.length) continue;
+      let parts = [this.finding(g, tokens, words)];
+      const touching = kept.filter((q) => q.tStart < parts[0].tEnd && q.tEnd > parts[0].tStart);
+      const small = touching.filter((q) => accepted(g.top) && q.tEnd - q.tStart < OWN_VERSE && !embedded.has(q)
+        && parts[0].segments.some(([a, b]: number[]) => a <= q.tStart && q.tEnd <= b));
+      const own = touching.filter((q) => !small.includes(q));
+      if (own.length) parts = around(this.tidied(g.members[0], words), own).map((c) => this.finding({ top: g.top, members: [c, ...g.members.slice(1)] }, tokens, words));
+      for (const d of parts) {
+        if (words.slice(d.tStart, d.tEnd).every((w) => BASMALA.has(w))) continue;   // it opens many letters in the books
+        const mine = small.filter((q) => d.segments.some(([a, b]: number[]) => a <= q.tStart && q.tEnd <= b));
+        if (mine.length) d.embeddedQuran = mine.map(asEmbedded);
+        for (const q of mine) embedded.add(q);
+        out.push(d);
+      }
+    }
+    return [...verses.filter((q) => !embedded.has(q)), ...out].sort((a, b) => a.tStart - b.tStart || b.totalScore - a.totalScore);
+  }
+
+  /** Two sure verses that share words: the surer one keeps them. A verse inside the explanation of a longer one cuts it. */
+  versesApart(groups: Group[], tokens: Any[], words: string[]): Any[] {
+    const all = groups.map((g) => ({ g, d: this.finding(g, tokens, words) })).sort((a, b) => a.d.tStart - b.d.tStart);
+    const cut = (v: { g: Group; d: Any }, by: Any) => around(this.tidied(v.g.members[0], words), [by], 2).map((c) => {
+      const g = { top: v.g.top, members: [c, ...v.g.members.slice(1)] };
+      return { g, d: this.finding(g, tokens, words) };
+    });
+    for (let k = 1; k < all.length; k++) {
+      const [a, b] = [all[k - 1], all[k]];
+      if (b.d.tStart >= a.d.tEnd || a.d.needsCheck || b.d.needsCheck) continue;
+      if (b.d.tEnd <= a.d.tEnd && b.d.tEnd - b.d.tStart < OWN_VERSE - 1) continue;      // a scrap inside a verse
+      const first = b.d.tEnd <= a.d.tEnd || a.g.top.p < b.g.top.p;
+      const parts = first ? cut(a, b.d) : cut(b, a.d);
+      all.splice(first ? k - 1 : k, 1, ...parts);                  // one that has nothing of its own gives way
+      all.sort((x, y) => x.d.tStart - y.d.tStart);
+      k = Math.max(0, k - 2);                                      // its neighbours have changed
+    }
+    return all.map((v) => v.d);
   }
 
   /** Words found in several ayat belong to the ayah that continues its neighbours, else to the one v5 chose. */
@@ -347,9 +391,14 @@ export class WahyEngineV6 extends Base {
     }
   }
 
+  /** The candidate with its edges as they are shown. Once only: a part that was cut out must not grow back. */
+  private tidied(c: Candidate, words: string[]): Candidate {
+    return c.tidy ? c : { ...c, tidy: true, x: { ...c.x, pairs: tidyEdges(c.x, words, this.speech) } };
+  }
+
   finding(g: Group, tokens: Any[], words: string[]): Any {
     const c = g.members[0], bars = this.model.bars[c.kind], p = g.top.p, doubtful = p < bars.accept;
-    const path = tidyEdges(c.x, words, this.speech).map(([i, j]) => ({ i, j, kind: 0 })), ctx = this._contextOf(tokens);
+    const path = this.tidied(c, words).x.pairs.map(([i, j]) => ({ i, j, kind: 0 })), ctx = this._contextOf(tokens);
     const r = this._describe(c.unit.idx, { S: c.x.raw, path }, ctx, ctx.fmNone);
     const units = [...new Set(g.members.map((m) => m.unit))].slice(0, 12), quran = c.kind === "QURAN";
     const d: Any = {
@@ -440,6 +489,28 @@ function versesFirst(all: Candidate[], wordsOf: (c: Candidate) => Set<number>, a
 }
 
 const TAIL = 4; // words
+const OWN_VERSE = 5; // words: a verse this long inside a hadith is a finding of its own
+
+/** The parts of a candidate that stand around these findings, as candidates of their own; short scraps are left out. */
+function around(c: Candidate, taken: Any[], least = TAIL): Candidate[] {
+  const isTaken = (t: number) => taken.some((q) => q.tStart <= t && t < q.tEnd);
+  const runs: [number, number][][] = [];
+  let before = -1;
+  for (const p of c.x.pairs) {
+    if (isTaken(p[0])) continue;
+    if (before < 0 || taken.some((q) => q.tStart > before && q.tStart < p[0])) runs.push([]);
+    runs[runs.length - 1].push(p as [number, number]); before = p[0];
+  }
+  return runs.filter((r) => r.length >= least).map((pairs) => ({
+    ...c, s: pairs[0][0], e: pairs[pairs.length - 1][0],
+    x: { ...c.x, pairs, raw: (c.x.raw * pairs.length) / c.x.pairs.length, matched: pairs.length },
+  }));
+}
+
+const asEmbedded = (q: Any) => ({
+  tStart: q.tStart, tEnd: q.tEnd, qStart: q.qSegments[0][0], qEnd: q.qSegments[0][1], unitId: q.unitId,
+  displayRef: q.displayRef, canonical: q.canonicalSegments.join(" "),
+});
 
 /** The longest stretch of a candidate that is not marked yet, as a candidate of its own; null when it is short. */
 function unmarkedTail(c: Candidate, done: Set<number>): Candidate | null {
