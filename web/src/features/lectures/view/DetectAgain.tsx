@@ -22,7 +22,7 @@ export function DetectAgain({ lectureId }: { lectureId: number }) {
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
     },
   });
-  const engine = settings.data?.engine ?? "v5";
+  const engine = settings.data?.engine ?? "v7";
   return (
     <span className="row gap-2">
       <button

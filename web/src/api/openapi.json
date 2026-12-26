@@ -892,7 +892,7 @@
             "type": "boolean"
           },
           "engine": {
-            "default": "v5",
+            "default": "v7",
             "pattern": "^v[34567](:loose)?$",
             "title": "Engine",
             "type": "string"

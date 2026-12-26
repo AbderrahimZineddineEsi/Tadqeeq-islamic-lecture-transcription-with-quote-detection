@@ -2286,7 +2286,7 @@ export interface components {
             adhkar: boolean;
             /**
              * Engine
-             * @default v5
+             * @default v7
              */
             engine: string;
             /**

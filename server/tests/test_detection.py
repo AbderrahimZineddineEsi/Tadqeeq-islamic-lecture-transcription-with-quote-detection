@@ -47,19 +47,19 @@ def test_detect_runs_as_a_job_and_saves_the_findings_as_the_engine_gave_them(api
     assert r.status_code == 202
     job = run_job(api, r.json())
     assert job["status"] == "done" and job["lecture_id"] == lecture_id
-    assert job["result"] == {"engine": "v5", "count": 2, "by_type": {"QURAN": 2}, "word_count": 20,
+    assert job["result"] == {"engine": "v7", "count": 2, "by_type": {"QURAN": 2}, "word_count": 20,
                              "hadith_source": "wahy_default", "laya_job": None}
 
     saved = api.get(f"/api/lectures/{lecture_id}/findings").json()
     assert saved["count"] == 2
     first = saved["findings"][0]
     assert (first["idx"], first["engine"], first["source_type"], first["unit_id"], first["word_start"],
-            first["word_end"]) == (0, "v5", "QURAN", "112:1", 3, 6)
+            first["word_end"]) == (0, "v7", "QURAN", "112:1", 3, 6)
     assert first["data"] == make_finding(3, 6)                    # the whole finding, untouched (evidence...)
 
     words, options = api.engine.detect_calls[0]
     assert words[3] == {"word": "قل", "start": 1.5, "end": 1.9} and len(words) == 20
-    assert (options["engine"], options["profile"], options["qiraat"]) == ("v5", "normal", "AUTO")
+    assert (options["engine"], options["profile"], options["qiraat"]) == ("v7", "normal", "AUTO")
     assert len(options["adhkar"]) == 18 and options["customQuotes"] == []
 
 
@@ -77,7 +77,7 @@ def test_the_engine_choice_qiraah_and_adhkar_switch_reach_the_engine(api):
 
 
 def test_saved_detection_settings_are_the_defaults_and_bad_values_are_refused(api):
-    assert api.get("/api/detection/settings").json() == {"engine": "v5", "qiraat": "AUTO", "adhkar": True, "laya": True}
+    assert api.get("/api/detection/settings").json() == {"engine": "v7", "qiraat": "AUTO", "adhkar": True, "laya": True}
     r = api.patch("/api/detection/settings", json={"engine": "v4", "adhkar": False})
     assert r.json() == {"engine": "v4", "qiraat": "AUTO", "adhkar": False, "laya": True}
     assert api.get("/api/detection/settings").json()["engine"] == "v4"          # remembered
@@ -105,9 +105,9 @@ def test_detecting_again_replaces_the_findings_and_keeps_the_old_ones_as_a_lectu
     assert [f["unit_id"] for f in now["findings"]] == ["112:2"] and now["findings"][0]["engine"] == "v4"
 
     [version] = api.get(f"/api/lectures/{lecture_id}/versions").json()
-    assert version["name"].startswith("before re-detect (v5)")
+    assert version["name"].startswith("before re-detect (v7)")
     saved = api.get(f"/api/lectures/{lecture_id}/versions/{version['id']}").json()["snapshot"]
-    assert saved["engine"] == "v5" and [f["unitId"] for f in saved["findings"]] == ["112:1", "112:2"]
+    assert saved["engine"] == "v7" and [f["unitId"] for f in saved["findings"]] == ["112:1", "112:2"]
 
 
 def test_each_finding_carries_its_newest_verdict_or_none(api):
@@ -153,7 +153,7 @@ def test_search_passes_the_query_kind_and_limit_with_the_same_engine_options_as_
     hits = api.get("/api/corpus/search", params={"q": "الإخلاص", "kind": "QURAN", "limit": 5}).json()
     assert hits[0]["unitId"] == "112:1" and hits[0]["displayRef"] == "الإخلاص: 1"
     text, options = api.engine.search_calls[0]
-    assert text == "الإخلاص" and (options["kind"], options["limit"], options["engine"]) == ("QURAN", 5, "v5")
+    assert text == "الإخلاص" and (options["kind"], options["limit"], options["engine"]) == ("QURAN", 5, "v7")
     # same engine options as a detection, so the worker reuses the matcher it already built
     lecture_id = make_lecture(api)
     run_job(api, api.post(f"/api/lectures/{lecture_id}/detect").json())

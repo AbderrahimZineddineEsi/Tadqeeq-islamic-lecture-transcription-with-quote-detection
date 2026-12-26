@@ -14,7 +14,7 @@ export function Redetect({ lectureId, disabled, onBusy }: { lectureId: number; d
   const { t } = useI18n();
   const settings = useDetectionSettings();
   const [chosen, setEngine] = useState<string | null>(null);
-  const engine = chosen ?? settings.data?.engine ?? "v5"; // the one chosen in Settings, until another is picked here
+  const engine = chosen ?? settings.data?.engine ?? "v7"; // the one chosen in Settings, until another is picked here
   const [confirm, setConfirm] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
   const start = useRedetect(lectureId);
