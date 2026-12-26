@@ -311,7 +311,26 @@ export class Finder {
       if (step !== 2) i--;
       if (step !== 3) j--;
     }
-    return this.pieces(c.unit, steps.reverse(), keep);
+    steps.reverse();
+    return this.pieces(c.unit, (this.v7 && this.isQuran(c.unit) && this.wholeVerse(c.unit, steps, T, costs, lo, hi)) || steps, keep);
+  }
+
+  /** All words of the verse one after the other where the comparison found some of them: then they are the quote. A word
+   *  that comes back right after the verse («الصراط المستقيم صراط الذين») may be worth more and would pull it apart. */
+  private wholeVerse(unit: number, steps: Step[], T: number[], costs: Float32Array, lo: number, hi: number): Step[] | null {
+    const begin = this.start[unit], size = this.start[unit + 1] - begin;
+    if (size < 2) return null;
+    for (const x of [steps[0], steps[steps.length - 1]]) {
+      const from = x.t - (x.j - begin);
+      if (from < lo || from + size - 1 > hi) continue;
+      let k = 0;
+      while (k < size && T[from + k] === this.W[begin + k]) k++;
+      if (k < size) continue;
+      return Array.from({ length: size }, (_, n) => ({
+        t: from + n, j: begin + n, gain: costs[from + n], earned: costs[from + n], exact: true, content: this.cost[T[from + n]] > 6, gaps: 0, mismatches: 0, lost: 0,
+      }));
+    }
+    return null;
   }
 
   /** An alignment goes on over the sheikh's own words as long as some common word further on is also in the text.

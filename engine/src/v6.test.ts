@@ -108,6 +108,11 @@ describe("the finder", () => {
     expect(found.some((x) => x.unit === 40)).toBe(true);
     expect(found.filter((x) => x.unit < 40).length).toBe(5);
   });
+  it("takes the verse's own words when a rarer one like them follows it", () => {
+    const finder = new Finder([{ sourceType: "QURAN", unitId: "1:6", normWords: norms("اهدنا الصراط المستقيم") }], new Speech(), true);
+    const said = norms("اياك نعبد واياك نستعين اهدنا الصراط المستقيم صراط الذين انعمت عليهم");
+    expect(finder.propose(said).map((x) => x.pairs.map(([t]) => t))).toEqual([[4, 5, 6]]);
+  });
   it("keeps one long quote whole across two windows", () => {
     const quote = tokenizeText(HADITHS[3].matn).length;
     const found = finder.propose(norms(`${filler(1585)} ${HADITHS[3].matn} ${filler(300)}`)).filter((x) => x.unit === 7);
@@ -186,6 +191,18 @@ describe("engine v6", () => {
       expect(kinds([first, second])).toEqual([["QURAN", [[3, 9]], []], ["QURAN", [[9, 16]], []]]);
       expect(kinds([verse(id("17:33"), [6, 9], 12), second])).toEqual([["QURAN", [[9, 16]], []]]);   // nothing else is left of it
       expect(kinds([{ ...first, p: 0.995 }, second])).toEqual([["QURAN", [[3, 10]], []], ["QURAN", [[10, 16]], []]]);
+    });
+    it("names verses that are recited one after the other, not a longer one that fits with holes", () => {
+      const long = verse(id("17:33"), [...range(3, 9), ...range(12, 16)], 60), size = (n: string) => engine.units.get(n).length;
+      const [one, two] = [verse("50:33", range(3, 2 + size("50:33")), 35), verse("50:34", range(3 + size("50:33"), 2 + size("50:33") + size("50:34")), 30)];
+      expect(spans([long, one, two]).map((f: any) => f[0])).toEqual(["50:33", "50:34"]);
+      expect(spans([long, one]).map((f: any) => f[0])).toContain("17:33");                       // alone it is the weaker one
+    });
+    it("believes a doubtful whole verse when the next one follows, and only then", () => {
+      const size = engine.units.get("50:33").length, next = verse("50:34", range(3 + size, 2 + size + engine.units.get("50:34").length), 30);
+      const doubtful = () => ({ ...verse("50:33", range(3, 2 + size), 12), p: 0.1 });
+      expect(spans([doubtful(), next]).map((f: any) => f[0])).toEqual(["50:33", "50:34"]);
+      expect(spans([doubtful()])).toEqual([]);
     });
     it("leaves a short verse inside the hadith, and cuts one that only touches it", () => {
       const hadith = candidate(id("Tirmidhi:2"), [...range(0, 5), ...range(12, 30)], 60);

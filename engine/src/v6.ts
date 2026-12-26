@@ -214,10 +214,15 @@ export class WahyEngineV6 extends Base {
       return both / x.size;
     };
     const bars = this.model.bars, chosen: Group[] = [];
-    if (this.v7) versesFirst(all, wordsOf, bars.HADITH.accept);
+    if (this.v7) {
+      versesFirst(all, wordsOf, bars.HADITH.accept);
+      trustRecited(all, bars.QURAN.certain);
+    }
     const accepted = (c: Candidate) => c.p >= bars[c.kind].accept;
     const pool = all.filter((c) => c.p >= (this.withDoubtful ? bars[c.kind].check : bars[c.kind].accept));
-    pool.sort((a, b) => Number(accepted(b)) - Number(accepted(a)) || (accepted(a) ? weight(b) - weight(a) : b.p - a.p));
+    const recited = this.v7 ? recitedOn(pool.filter((c) => c.kind === "QURAN" && accepted(c))) : new Map<Candidate, number>();
+    const strength = (c: Candidate) => weight(c) + (recited.get(c) ?? 0);
+    pool.sort((a, b) => Number(accepted(b)) - Number(accepted(a)) || (accepted(a) ? strength(b) - strength(a) : b.p - a.p));
     for (const c of pool) {
       const rival = chosen.find((g) => g.top.kind === c.kind && sameWords(g.top, c) > 0.3);
       if (!rival) { chosen.push({ top: c, members: [c] }); continue; }
@@ -236,7 +241,7 @@ export class WahyEngineV6 extends Base {
       }
     }
     chosen.sort((a, b) => a.top.s - b.top.s);
-    this.settleVerses(chosen.filter((g) => g.top.kind === "QURAN"));
+    this.settleVerses(chosen.filter((g) => g.top.kind === "QURAN"), recited);
     for (const g of chosen) if (g.top.kind === "HADITH") g.members.sort((a, b) => bookRank(a) - bookRank(b) || b.x.raw - a.x.raw);
 
     // The same words as a verse and as a hadith: a weak verse gives way to a hadith that explains more of them,
@@ -323,12 +328,12 @@ export class WahyEngineV6 extends Base {
   }
 
   /** Words found in several ayat belong to the ayah that continues its neighbours, else to the one v5 chose. */
-  settleVerses(groups: Group[]): void {
+  settleVerses(groups: Group[], recited: Map<Candidate, number>): void {
     for (let pass = 0; pass < 2; pass++) {
       groups.forEach((g, k) => {
         if (g.members.length < 2) return;
         const fit = (c: Candidate): number => {
-          let score = c.x.raw + (c.v5?.ev.t0.unit === c.unit ? 3 : 0);
+          let score = c.x.raw + (c.v5?.ev.t0.unit === c.unit ? 3 : 0) + (recited.get(c) ?? 0);
           for (const d of [-1, 1]) {
             const o = groups[k + d]?.members[0];
             if (!o || (d < 0 ? c.s - o.e : o.s - c.e) > 14 || o.unit.surah !== c.unit.surah) continue;
@@ -378,6 +383,35 @@ const BASMALA = new Set(["بسم", "الله", "الرحمن", "الرحيم"]);
 const first = (x: Proposal) => x.pairs[0][0];
 const last = (x: Proposal) => x.pairs[x.pairs.length - 1][0];
 const weight = (c: Candidate) => c.x.raw + (c.v5?.ev.pass && c.v5.ev.t0.unit === c.unit ? 2 : 0) - (c.unit.sourceType === "ADHKAR" ? 1 : 0);
+/** What the ayat before and after add to each verse when they are recited on: one ends with its last word and the next
+ *  starts with its first. Together they are one long quote, so a single verse with holes does not beat them. */
+function recitedOn(verses: Candidate[]): Map<Candidate, number> {
+  const inOrder = [...verses].sort((a, b) => a.s - b.s), next = nextVerses(inOrder);
+  const before = new Map<Candidate, number>(), after = new Map<Candidate, number>();
+  for (const c of inOrder) for (const n of next(c)) before.set(n, Math.max(before.get(n) ?? 0, weight(c) + (before.get(c) ?? 0)));
+  for (const c of [...inOrder].reverse()) after.set(c, Math.max(0, ...next(c).map((n) => weight(n) + (after.get(n) ?? 0))));
+  return new Map(inOrder.map((c) => [c, (before.get(c) ?? 0) + after.get(c)!]));
+}
+/** A whole verse of a word or two proves little («الرحمن»), but recited right before or after a sure one it is as sure. */
+function trustRecited(all: Candidate[], sure: number): void {
+  const whole = (c: Candidate) => c.x.exact === c.unit.length;
+  const verses = all.filter((c) => c.kind === "QURAN" && (c.p >= sure || whole(c))), next = nextVerses(verses);
+  for (const c of verses) for (const n of next(c)) {
+    if (n.p >= sure && whole(c)) c.p = Math.max(c.p, n.p);
+    else if (c.p >= sure && whole(n)) n.p = Math.max(n.p, c.p);
+  }
+}
+/** The verses that go on where one ends: with the first word of the next ayah, right after the last word of this one. */
+function nextVerses(verses: Candidate[]): (c: Candidate) => Candidate[] {
+  const starts = new Map<string, Candidate[]>();
+  for (const c of verses) {
+    if (c.x.pairs[0][1] !== 0) continue;
+    const key = `${c.unit.surah}:${c.unit.ayah}`;
+    starts.set(key, [...(starts.get(key) ?? []), c]);
+  }
+  return (c) => c.x.pairs[c.x.pairs.length - 1][1] !== c.unit.length - 1 ? []
+    : (starts.get(`${c.unit.surah}:${c.unit.ayah + 1}`) ?? []).filter((n) => n.s > c.e && n.s <= c.e + 2);
+}
 const bookRank = (c: Candidate) => c.unit.sourceType === "ADHKAR" ? 99 : BOOKS.includes(c.unit.bookKey) ? BOOKS.indexOf(c.unit.bookKey) : BOOKS.length;
 
 /** Shared words as a part of the shorter one. */
