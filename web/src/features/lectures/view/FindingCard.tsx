@@ -88,7 +88,7 @@ export function FindingCard({ f, words, lectureId, style, hasMedia, standard, re
             return (
               <button
                 key={v}
-                className="chip"
+                className="chip choice"
                 style={{ color: `var(--wahy-${key})` }}
                 aria-pressed={f.verdict === key && f.verifier === "human"}
                 onClick={() => setVerdict.mutate({ findingId: f.id!, verdict: v })}

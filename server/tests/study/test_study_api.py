@@ -113,6 +113,22 @@ def test_the_owner_corrects_and_the_heard_word_is_kept(studio):
     assert studio.post(f"/api/study/{lecture}/fix", json={"i": 900, "j": 901, "text": "x"}).status_code == 409
 
 
+def test_a_quote_the_owner_takes_back_stays_away_until_it_is_put_back(studio):
+    lecture = make(studio)
+    doc = studio.get(f"/api/study/{lecture}").json()["doc"]
+    quote = next(iter(doc["quotes"].values()))
+    words = {"i": quote["i"], "j": quote["j"]}
+    page = studio.post(f"/api/study/{lecture}/refuse", json=words).json()["doc"]
+    assert len(page["quotes"]) == len(doc["quotes"]) - 1 and page["words"] == doc["words"]
+    assert page["refused"] == [{**words, "ref": quote["ref"]}]
+    assert not any(s["kind"] in ("quote", "unmatched") and s["i"] < quote["j"] and s["j"] > quote["i"] for b in page["blocks"] for s in b["spans"])
+    again = studio.post(f"/api/study/{lecture}/quotes").json()["doc"]          # a new search does not bring it back
+    assert len(again["quotes"]) == len(page["quotes"])
+    assert studio.post(f"/api/study/{lecture}/refuse", json={"i": 0, "j": 900}).status_code == 409
+    back = studio.post(f"/api/study/{lecture}/refuse", json={**words, "right": True}).json()["doc"]
+    assert back["quotes"].keys() == doc["quotes"].keys() and back["refused"] == []
+
+
 def test_checked_titles_and_matn(studio):
     lecture = make(studio)
     doc = studio.get(f"/api/study/{lecture}").json()["doc"]

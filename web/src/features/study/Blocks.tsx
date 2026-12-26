@@ -10,6 +10,7 @@ export type BlockContext = {
   literal: boolean;                         // show the stammers too
   openQuote: string | null;
   onQuote: (id: string) => void;
+  onRefuse: (q: Quote) => void;
   onPlay: (seconds: number) => void;
   onDoubt: (doubt: Doubt) => void;
   onTitle: (block: Block) => void;
@@ -28,7 +29,7 @@ export const BlockView = memo(function BlockView({ block, ctx }: { block: Block;
     </button>
   );
   const quotes = block.spans.flatMap((s) => (s.kind === "quote" && s.ref === ctx.openQuote && ctx.doc.quotes[s.ref!]?.i === s.i ? [ctx.doc.quotes[s.ref!]!] : []));
-  const cards = quotes.map((q) => <QuoteCard key={q.id} quote={q} onClose={() => ctx.onQuote(q.id)} />);
+  const cards = quotes.map((q) => <QuoteCard key={q.id} quote={q} onClose={() => ctx.onQuote(q.id)} onRefuse={() => ctx.onRefuse(q)} />);
 
   if (block.type === "matn") return <MatnBlock block={block} ctx={ctx} time={time} cards={cards} />;
   const label = block.type === "question" ? t("study.question") : block.type === "answer" ? t("study.answer") : null;

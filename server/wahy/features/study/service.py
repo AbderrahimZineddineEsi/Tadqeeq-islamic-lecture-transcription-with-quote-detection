@@ -16,6 +16,7 @@ import shutil
 import tempfile
 import threading
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -255,6 +256,18 @@ class StudyService:
 
         return self._review(lecture_id, change)
 
+    def refuse(self, lecture_id: int, *, i: int, j: int, right: bool = False) -> StudyPage:
+        """The words [i, j) are marked as a quote but are the sheikh's own (or, `right`: put the quote back)."""
+        def change(review: Review, doc: dict[str, Any]) -> None:
+            quote = next((q for q in doc["quotes"].values() if (q["i"], q["j"]) == (i, j)), None)
+            if quote is None and not right:
+                raise StudyError("there is no quote there")
+            review.refused = [r for r in review.refused if (r["i"], r["j"]) != (i, j)]
+            if quote and not right:
+                review.refused = sorted([*review.refused, {"i": i, "j": j, "ref": quote["ref"]}], key=lambda r: r["i"])
+
+        return self._review(lecture_id, change)
+
     def retitle(self, lecture_id: int, *, i: int, title: str | None) -> StudyPage:
         def change(review: Review, _doc: dict[str, Any]) -> None:
             review.titles.pop(str(i), None)
@@ -305,7 +318,7 @@ class StudyService:
                 raise StudyNotFound("the page is not ready")
             review = Review(**read_json(folder / "review.json", {}))
             change(review, doc)
-            write_json(folder / "review.json", {"fixes": review.fixes, "checked": review.checked, "titles": review.titles})
+            write_json(folder / "review.json", asdict(review))
         return self._rebuild(lecture_id)
 
     def _rebuild(self, lecture_id: int) -> StudyPage:

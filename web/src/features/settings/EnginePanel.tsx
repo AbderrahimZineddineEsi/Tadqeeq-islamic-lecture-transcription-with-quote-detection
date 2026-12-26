@@ -36,23 +36,26 @@ export function EnginePanel() {
             ))}
           </div>
         </details>
-        <div className="field">
-          <span className="label">{t("settings.qiraat")}</span>
-          <select
-            className="input !h-8 w-auto"
-            value={s?.qiraat ?? "AUTO"}
-            disabled={!s}
-            aria-label={t("settings.qiraat")}
-            data-testid="qiraat"
-            onChange={(e) => update.mutate({ qiraat: e.target.value })}
-          >
-            {QIRAAT.map((q) => (
-              <option key={q} value={q}>
-                {t(`settings.qiraat.${q}` as MessageKey)}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* only v3 reads this choice; the later engines know the words of the other readings by themselves */}
+        {s?.engine === "v3" && (
+          <div className="field">
+            <span className="label">{t("settings.qiraat")}</span>
+            <select
+              className="input !h-8 w-auto"
+              value={s?.qiraat ?? "AUTO"}
+              disabled={!s}
+              aria-label={t("settings.qiraat")}
+              data-testid="qiraat"
+              onChange={(e) => update.mutate({ qiraat: e.target.value })}
+            >
+              {QIRAAT.map((q) => (
+                <option key={q} value={q}>
+                  {t(`settings.qiraat.${q}` as MessageKey)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <label className="switch">
           <input type="checkbox" checked={s?.adhkar ?? true} disabled={!s} onChange={(e) => update.mutate({ adhkar: e.target.checked })} />
           {t("corp.adhkar.detect")}

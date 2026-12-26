@@ -164,6 +164,8 @@ test("F-011, F-044, F-028: v5:loose found again equals the golden findings; a v4
 test("F-012: with Warsh chosen in Settings, a verse read in Warsh's reading is found", async ({ page, request }) => {
   await english(page);
   await page.goto("/settings");
+  await setDetection(request, { engine: "v3" }); // only v3 reads the choice
+  await page.reload();
   await page.getByTestId("qiraat").selectOption("warsh");
   await expect.poll(async () => (await (await request.get("/api/detection/settings")).json()).qiraat).toBe("warsh");
   // al-Fatiha 4 in Warsh's reading: «ملك يوم الدين» (Hafs reads «مالك»)

@@ -836,6 +836,15 @@
     opacity: 0.45;
     text-decoration: line-through;
   }
+  /* a choice not made yet is no switched-off filter: it stays readable */
+  .chip.choice[aria-pressed="false"] {
+    opacity: 1;
+    text-decoration: none;
+  }
+  .chip.choice[aria-pressed="true"] {
+    border-color: currentColor;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
   .chip.on {
     border-color: var(--wahy-accent);
     color: var(--wahy-accent);

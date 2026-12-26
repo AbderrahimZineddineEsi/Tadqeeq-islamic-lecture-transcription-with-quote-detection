@@ -5,7 +5,7 @@ import { ayahRef, type Quote } from "./doc";
 
 /** Everything known about one ayah or hadith: its full text from the book, how the sheikh's wording differs, the
  *  gradings with the scholar's name, and the other places it is found. Nothing here is written by a model. */
-export function QuoteCard({ quote: q, onClose }: { quote: Quote; onClose: () => void }) {
+export function QuoteCard({ quote: q, onClose, onRefuse }: { quote: Quote; onClose: () => void; onRefuse: () => void }) {
   const { t } = useI18n();
   const card = useRef<HTMLElement>(null);
   // a card that opens near the bottom would hide behind the player: bring it into view (scroll-margin in study.css)
@@ -23,6 +23,7 @@ export function QuoteCard({ quote: q, onClose }: { quote: Quote; onClose: () => 
         {q.sahihayn && <span className="vchip ok">{t("study.sahihayn")}</span>}
         <span className="flex-1" />
         <CopyButton text={quran ? `﴿${q.full}﴾ [${ayahRef(q.ref)}]` : `${words.slice(from, to).join(" ")} (${q.ref})`} />
+        <button className="btn small ghost" onClick={onRefuse} title={t("study.notQuoteHelp")}>{t("study.notQuote")}</button>
         <button className="btn small ghost" onClick={onClose}>{t("study.close")}</button>
       </div>
       <p className={quran ? "full quran" : "full"}>
@@ -33,16 +34,16 @@ export function QuoteCard({ quote: q, onClose }: { quote: Quote; onClose: () => 
       {q.differs.length > 0 && (
         <ul>
           {q.differs.map((d, n) => (
-            <li key={n}>{t(`study.diff.${d.kind}`, { heard: d.heard, book: d.book })}</li>
+            <li key={n} dir="auto">{t(`study.diff.${d.kind}`, { heard: d.heard, book: d.book })}</li>
           ))}
         </ul>
       )}
       {q.type === "hadith" && !q.sahihayn && (
-        <p className={q.weak ? "font-semibold text-bad" : undefined}>
+        <p className={q.weak ? "font-semibold text-bad" : undefined} dir="auto">
           {q.gradings.length ? q.gradings.map((g) => `${g.grade} (${g.by}، ${g.work} ${g.number})`).join("؛ ") : t("study.noGrading")}
         </p>
       )}
-      {q.places.length > 0 && <p className="text-s text-ink-3">{t("study.places", { list: q.places.join("، ") })}</p>}
+      {q.places.length > 0 && <p className="text-s text-ink-3" dir="auto">{t("study.places", { list: q.places.join("، ") })}</p>}
     </aside>
   );
 }

@@ -56,6 +56,24 @@ test("an ayah shows the book's text; a hadith keeps the sheikh's words and opens
   expect(within(card).getByText("ليس من البر الصيام في السفر")).toBeInTheDocument();
 });
 
+test("a quote that is none is taken back from its card and can be put back", async () => {
+  const sent: unknown[] = [];
+  const { q2, ...rest } = page.doc.quotes;
+  server((_method, path, body) => {
+    if (path !== "/api/study/5/refuse") return undefined;
+    sent.push(body);
+    return (body as { right: boolean }).right ? json(page) : json({ ...page, doc: { ...page.doc, quotes: rest, refused: [{ i: q2!.i, j: q2!.j, ref: q2!.ref }], blocks: page.doc.blocks.map((b) => ({ ...b, spans: b.spans.filter((s) => s.ref !== "q2") })) } });
+  });
+  renderApp("/study/5");
+  await userEvent.click(await screen.findByRole("button", { name: "سنن أبي داود (2407) · weak، worded differently" }));
+  await userEvent.click(screen.getByRole("button", { name: "Not a quote" }));
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "سنن أبي داود (2407)" })).toBeNull());
+  await userEvent.click(screen.getByRole("button", { name: /^Quotes/ }));
+  await userEvent.click(await screen.findByText("Taken back by you (1)"));
+  await userEvent.click(screen.getByRole("button", { name: "Put back" }));
+  await waitFor(() => expect(sent).toEqual([{ i: 15, j: 21, right: false }, { i: 15, j: 21, right: true }]));
+});
+
 test("tapping a time plays from it", async () => {
   server();
   renderApp("/study/5");

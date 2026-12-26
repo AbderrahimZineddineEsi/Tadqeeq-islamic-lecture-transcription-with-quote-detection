@@ -3285,6 +3285,32 @@
         "title": "RedoIn",
         "type": "object"
       },
+      "RefuseIn": {
+        "description": "The quote on the words [i, j) is not one: they are the sheikh's own. `right`: it is one after all.",
+        "properties": {
+          "i": {
+            "minimum": 0.0,
+            "title": "I",
+            "type": "integer"
+          },
+          "j": {
+            "exclusiveMinimum": 0.0,
+            "title": "J",
+            "type": "integer"
+          },
+          "right": {
+            "default": false,
+            "title": "Right",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "i",
+          "j"
+        ],
+        "title": "RefuseIn",
+        "type": "object"
+      },
       "RemoveCandidate": {
         "properties": {
           "op": {
@@ -10941,6 +10967,58 @@
           }
         },
         "summary": "Redo Step",
+        "tags": [
+          "study"
+        ]
+      }
+    },
+    "/api/study/{lecture_id}/refuse": {
+      "post": {
+        "operationId": "refuse_quote_api_study__lecture_id__refuse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lecture_id",
+            "required": true,
+            "schema": {
+              "title": "Lecture Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefuseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refuse Quote",
         "tags": [
           "study"
         ]

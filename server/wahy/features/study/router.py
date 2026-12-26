@@ -21,6 +21,7 @@ from wahy.features.study.schemas import (
     Fix,
     MatnIn,
     RedoIn,
+    RefuseIn,
     StudyFromLink,
     StudyOptions,
     StudyPage,
@@ -122,6 +123,12 @@ def fix_words(lecture_id: int, body: Fix, study: Study) -> StudyPage:
 def mark_checked(lecture_id: int, body: CheckedIn, study: Study) -> StudyPage:
     with study_errors():
         return study.checked(lecture_id, i=body.i, right=body.right)
+
+
+@router.post("/{lecture_id}/refuse")
+def refuse_quote(lecture_id: int, body: RefuseIn, study: Study) -> StudyPage:
+    with study_errors():
+        return study.refuse(lecture_id, i=body.i, j=body.j, right=body.right)
 
 
 @router.post("/{lecture_id}/title")

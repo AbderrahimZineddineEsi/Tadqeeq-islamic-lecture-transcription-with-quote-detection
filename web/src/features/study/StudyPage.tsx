@@ -6,7 +6,7 @@ import { Menu } from "../../shell/Menu";
 import { readStored, writeStored } from "../../shell/storage";
 import { EXPORTS, exportUrl, useChangeStudy, useStudyPage, type StudyPageData } from "./api";
 import { BlockView, type BlockContext } from "./Blocks";
-import { shownWords, type Block, type Doc, type Doubt } from "./doc";
+import { shownWords, type Block, type Doc, type Doubt, type Quote } from "./doc";
 import { useFollow } from "./follow";
 import { Player, type PlayerHandle } from "./Player";
 import { SelectionBar } from "./SelectionBar";
@@ -64,6 +64,10 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
     leave(); // the card is there to be read: the page stays with it, not with the sound
   }, [leave]);
   const changeAsync = change.mutate;
+  const refuse = useCallback((q: Quote) => {
+    setOpenQuote(null);
+    changeAsync({ kind: "refuse", i: q.i, j: q.j, right: false });
+  }, [changeAsync]);
   const retitle = useCallback(
     (block: Block) => {
       const title = window.prompt(t("study.titlePrompt"), block.title);
@@ -72,8 +76,8 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
     [changeAsync, t],
   );
   const ctx = useMemo<BlockContext>(
-    () => ({ doc, shown, doubts, literal, openQuote, onQuote: toggleQuote, onPlay: play, onDoubt: hearDoubt, onTitle: retitle }),
-    [doc, shown, doubts, literal, openQuote, toggleQuote, play, hearDoubt, retitle],
+    () => ({ doc, shown, doubts, literal, openQuote, onQuote: toggleQuote, onRefuse: refuse, onPlay: play, onDoubt: hearDoubt, onTitle: retitle }),
+    [doc, shown, doubts, literal, openQuote, toggleQuote, refuse, play, hearDoubt, retitle],
   );
 
   // following along: the app's own header goes away, the video stays on top and the text runs under it
@@ -159,7 +163,7 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
         </div>
         {tab === "contents" && <ContentsPanel doc={doc} onGo={goTo} onPlay={play} />}
         {tab === "doubts" && <DoubtsPanel doc={doc} shown={shown} chosen={doubt} busy={change.isPending} onHear={(d) => (goToWord(d.i), hearDoubt(d))} onChange={change.mutate} />}
-        {tab === "quotes" && <QuotesPanel doc={doc} onGo={(q) => (setOpenQuote(q.id), goToWord(q.i))} />}
+        {tab === "quotes" && <QuotesPanel doc={doc} onChange={change.mutate} onGo={(q) => (setOpenQuote(q.id), goToWord(q.i))} />}
         {tab === "matn" && <MatnPanel id={id} busy={change.isPending} onSave={(matn) => change.mutate({ kind: "matn", text: matn })} />}
       </aside>
 

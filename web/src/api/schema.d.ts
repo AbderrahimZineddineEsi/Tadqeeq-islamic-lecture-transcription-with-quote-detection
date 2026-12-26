@@ -1426,6 +1426,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/study/{lecture_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse Quote */
+        post: operations["refuse_quote_api_study__lecture_id__refuse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/study/{lecture_id}/summary": {
         parameters: {
             query?: never;
@@ -3392,6 +3409,21 @@ export interface components {
              * @enum {string}
              */
             step: "listen" | "compare" | "outline" | "layout" | "quotes";
+        };
+        /**
+         * RefuseIn
+         * @description The quote on the words [i, j) is not one: they are the sheikh's own. `right`: it is one after all.
+         */
+        RefuseIn: {
+            /** I */
+            i: number;
+            /** J */
+            j: number;
+            /**
+             * Right
+             * @default false
+             */
+            right: boolean;
         };
         /** RemoveCandidate */
         RemoveCandidate: {
@@ -7510,6 +7542,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudyStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refuse_quote_api_study__lecture_id__refuse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lecture_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefuseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyPage"];
                 };
             };
             /** @description Validation Error */

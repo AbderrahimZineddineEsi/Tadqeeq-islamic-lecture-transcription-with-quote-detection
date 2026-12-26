@@ -64,6 +64,7 @@ export function useDeleteStudy() {
 export type Change =
   | { kind: "fix"; i: number; j: number; text: string }
   | { kind: "checked"; i: number; right: boolean }
+  | { kind: "refuse"; i: number; j: number; right: boolean }
   | { kind: "title"; i: number; title: string | null }
   | { kind: "matn"; text: string }
   | { kind: "quotes" };
@@ -78,6 +79,8 @@ export function useChangeStudy(id: number) {
           return asPage(await data(api.POST("/api/study/{lecture_id}/fix", { ...path(id), body: { i: change.i, j: change.j, text: change.text } })));
         case "checked":
           return asPage(await data(api.POST("/api/study/{lecture_id}/checked", { ...path(id), body: { i: change.i, right: change.right } })));
+        case "refuse":
+          return asPage(await data(api.POST("/api/study/{lecture_id}/refuse", { ...path(id), body: { i: change.i, j: change.j, right: change.right } })));
         case "title":
           return asPage(await data(api.POST("/api/study/{lecture_id}/title", { ...path(id), body: { i: change.i, title: change.title } })));
         case "matn":

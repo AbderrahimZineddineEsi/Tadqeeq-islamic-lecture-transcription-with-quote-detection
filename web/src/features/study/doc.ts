@@ -24,6 +24,7 @@ export type Doc = {
   words: Word[]; blocks: Block[]; toc: { id: string; title: string; level: number; kind: string; t: number }[];
   quotes: Record<string, Quote>; maybe: { i: number; j: number; type: string; ref: string; said: string; book: string }[];
   doubts: Doubt[]; fixes: Fix[]; quiet: number[];
+  refused?: { i: number; j: number; ref: string }[]; // quotes the reader took back; pages made before have none
   counts: { words: number; quran: number; hadith: number; differs: number; weak: number; unmatched: number; doubts: number; fixes: number };
 };
 

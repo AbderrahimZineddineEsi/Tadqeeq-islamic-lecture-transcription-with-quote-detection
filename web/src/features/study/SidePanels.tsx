@@ -88,7 +88,7 @@ function DoubtRow({ doubt: d, shown, open, busy, onHear, onChange }: {
   );
 }
 
-export function QuotesPanel({ doc, onGo }: { doc: Doc; onGo: (q: Quote) => void }) {
+export function QuotesPanel({ doc, onGo, onChange }: { doc: Doc; onGo: (q: Quote) => void; onChange: (change: Change) => void }) {
   const { t } = useI18n();
   const quotes = Object.values(doc.quotes).sort((a, b) => a.i - b.i);
   return (
@@ -107,6 +107,20 @@ export function QuotesPanel({ doc, onGo }: { doc: Doc; onGo: (q: Quote) => void 
           </li>
         ))}
       </ol>
+      {(doc.refused ?? []).length > 0 && (
+        <details>
+          <summary>{t("study.refused", { n: doc.refused!.length })}</summary>
+          <ul className="m-0 list-none p-0 text-s">
+            {doc.refused!.map((r) => (
+              <li key={r.i} className="flex items-center gap-2 py-1">
+                <span className="mono" dir="ltr">{clock(doc.words[r.i]?.[1] ?? 0)}</span>
+                <span className="flex-1" dir="rtl">{doc.words.slice(r.i, r.j).map((w) => w[0]).join(" ")} <span className="text-ink-3">({r.ref.replace(/[[\]]/g, "")})</span></span>
+                <button className="btn small ghost" onClick={() => onChange({ kind: "refuse", i: r.i, j: r.j, right: true })}>{t("study.putBack")}</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {doc.maybe.length > 0 && (
         <details>
           <summary>{t("study.maybe", { n: doc.maybe.length })}</summary>

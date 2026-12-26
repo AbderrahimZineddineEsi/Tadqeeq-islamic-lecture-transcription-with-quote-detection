@@ -41,6 +41,10 @@ class Review:
     fixes: list[dict[str, Any]] = field(default_factory=list)        # {i, j, text, old, at}
     checked: list[int] = field(default_factory=list)                 # doubts heard again and right as they are
     titles: dict[str, str] = field(default_factory=dict)             # first word of the section → its title
+    refused: list[dict[str, Any]] = field(default_factory=list)      # {i, j, ref}: marked as a quote, but the sheikh's own words
+
+    def refuses(self, i: int, j: int) -> bool:
+        return any(i < r["j"] and r["i"] < j for r in self.refused)
 
 
 @dataclass
@@ -118,6 +122,8 @@ def build(heard: list[Heard], sections: list[Section], pieces: list[Piece], layo
           quotes: list[Quote], maybe: list[dict[str, Any]], doubts: list[Doubt], book: MatnBook | None = None,
           review: Review | None = None, info: dict[str, Any] | None = None) -> dict[str, Any]:
     review = review or Review()
+    quotes = [q for q in quotes if not review.refuses(q.i, q.j)]
+    maybe = [m for m in maybe if not review.refuses(m["i"], m["j"])]
     punct: dict[int, str] = {}
     lines: list[tuple[int, str, int]] = []            # (first word, type, section)
     marks: list[dict[str, Any]] = []
@@ -125,7 +131,7 @@ def build(heard: list[Heard], sections: list[Section], pieces: list[Piece], layo
     for piece, layout in zip(pieces, layouts, strict=True):
         starts, spans, after, verse = _read_marks(piece, layout)
         lines += [(i, kind, piece.section) for i, kind in starts]
-        marks += spans
+        marks += [s for s in spans if s["kind"] not in ("quote", "ayah") or not review.refuses(s["i"], s["j"])]
         punct.update(after)
         halves.update(verse)
     begins = _section_starts(sections, heard, punct, {p.i for p in pieces}, quotes)
@@ -186,6 +192,7 @@ def build(heard: list[Heard], sections: list[Section], pieces: list[Piece], layo
         "doubts": [{**d.as_dict(), "t": round(heard[d.i].s, 2) if heard else 0,
                     "state": "open" if d in open_doubts else "done"} for d in doubts],
         "fixes": review.fixes,
+        "refused": review.refused,
         "quiet": quiet_words(heard, {x for q in quotes for x in range(q.i, q.j)}),
         "counts": {
             "words": n, "quran": sum(q.type == "quran" for q in quotes), "hadith": sum(q.type == "hadith" for q in quotes),

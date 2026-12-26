@@ -60,6 +60,14 @@ class CheckedIn(BaseModel):
     right: bool = True
 
 
+class RefuseIn(BaseModel):
+    """The quote on the words [i, j) is not one: they are the sheikh's own. `right`: it is one after all."""
+
+    i: int = Field(ge=0)
+    j: int = Field(gt=0)
+    right: bool = False
+
+
 class TitleIn(BaseModel):
     i: int = Field(ge=0, description="the first word of the section")
     title: str | None = Field(None, max_length=160, description="null: the machine's title again")
