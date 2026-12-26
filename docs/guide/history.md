@@ -48,10 +48,8 @@ marks to compare with were made by AI readers, and eight lectures are few. All d
 
 1. **Labels read by a person.** Everything newer is measured against AI readers. One hour of the owner checking 200 marks tells more than another training.
 2. **Fewer wrong hadith marks** (1 in 5): common phrases that many hadiths share.
-3. **Publishing Laya r7.** If `DEFAULT_CHECKPOINT` in `laya_local.py` still names r6, r7 isn't on Hugging Face yet, and the automatic check
-   only runs where `data/laya/r7` exists.
-4. **A new unseen test set** before the next big claim; the present one has been looked at.
-5. **The Fatwa Farm on v7**, once its data may change.
-6. Older wishes: [review-notes.md](../review-notes.md) (the owner's notes; notes 1 to 4 are partly done by v7), [future_work.md](../../future_work.md).
+3. **A new unseen test set** before the next big claim; the present one has been looked at.
+4. **The Fatwa Farm on v7**, once its data may change.
+5. Older wishes: [review-notes.md](../review-notes.md) (the owner's notes; notes 1 to 4 are partly done by v7), [future_work.md](../../future_work.md).
 
 These are proposals. The owner decides what is next.
