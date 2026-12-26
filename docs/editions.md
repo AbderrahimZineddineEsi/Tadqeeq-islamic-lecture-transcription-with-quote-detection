@@ -38,7 +38,7 @@ scripts/export_tadqeeq.sh              # writes the product into ../tadqeeq (onl
 scripts/export_tadqeeq.sh --push       # also commits there and pushes to its origin
 ```
 
-`../tadqeeq` is a clone of the private repo `AbderrahimZineddineEsi/tadqeeq`: each export becomes one commit there
+`../tadqeeq` is a clone of the public repo `AbderrahimZineddineEsi/tadqeeq`: each export becomes one commit there
 ("Tadqeeq from Wahy-Transcriber <sha>"). Develop only here; never edit the product repo by hand, the next export
 replaces it. The product's README and screenshots live in `packaging/tadqeeq/`.
 
