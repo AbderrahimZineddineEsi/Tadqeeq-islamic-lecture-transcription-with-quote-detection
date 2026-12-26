@@ -76,7 +76,7 @@ export function QuoteInspector({ lecture, list, f, fullMatn, dispatch, onPlay }:
           </span>
           {f.boundary && <span className="text-xs text-ink-3">{t(`boundary.${f.boundary}` as MessageKey)}</span>}
           <span className="flex-1" />
-          {f.verifier && !gold && <span className="mono text-[11px] text-ink-3">{[f.verifier, f.model, confidence].filter(Boolean).join(" · ")}</span>}
+          {f.verifier && !gold && <span className="mono text-[11px] text-ink-3">{[f.verifier, f.model?.split("/").pop(), confidence].filter(Boolean).join(" · ")}</span>}
         </div>
 
         <div className="field">

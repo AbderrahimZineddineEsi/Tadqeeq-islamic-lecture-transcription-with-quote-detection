@@ -942,11 +942,6 @@
   [data-started] > .transcript .w.played {
     color: var(--wahy-ink);
   }
-  .transcript .w.now {
-    background: var(--wahy-now);
-    box-shadow: 0 0 0 2px var(--wahy-now);
-    color: var(--wahy-now-ink);
-  }
   .w.hit {
     outline: 2px solid var(--wahy-accent);
     outline-offset: 1px;
@@ -972,6 +967,15 @@
   .transcript .f .br,
   [data-started] > .transcript .f .w {
     color: var(--kind);
+  }
+  /* the word being spoken: after the colours of the quotes and as strong, its dark ink must win on the yellow */
+  .transcript .w.now,
+  .transcript .f .w.now,
+  [data-started] > .transcript .w.now,
+  [data-started] > .transcript .f .w.now {
+    background: var(--wahy-now);
+    box-shadow: 0 0 0 2px var(--wahy-now);
+    color: var(--wahy-now-ink);
   }
   .f.quran .w {
     font-family: var(--font-quran);
