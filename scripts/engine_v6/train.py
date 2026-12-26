@@ -1,19 +1,16 @@
-"""Trains the two stages of engine v7's decision and writes engine/models/v7/decision.json (engine v6 keeps its own file).
+"""Trains engine v7's decision step and writes engine/models/v7/decision.json (engine v6 keeps its own file).
 
-    python scripts/engine_v6/train.py first --out decision.json --save-oof oof.json --full labels.json[,labels2.json]=candidates.jsonl ...
-    (findings.ts --oof oof.json --pool pool.jsonl : the findings that stay, measured by the engine itself)
-    python scripts/engine_v6/train.py second --out decision.json --save-oof oof2.json --full labels.json[,labels2.json]=pool.jsonl ...
+    python scripts/engine_v6/train.py --out decision.json --save-oof oof.json --full labels.json[,labels2.json]=candidates.jsonl ...
 
 Labels: lectures in which EVERY quote is marked: [{id, s, e, t, f}], s..e are normalised words (inclusive),
 t = Q Quran, H hadith, D dua, A athar, K formula (ignored); f = m by meaning (ignored), else a real quote.
 --report NAME ... prints and scores only the label files whose name holds NAME; all files are trained on.
 --part 0.5 uses half of the lectures for training, for the learning curve.
-All tables and saved answers are cross-validated: no lecture is scored by a model that saw it, in either stage: the folds
-are cut by the lecture's name, so both commands cut them the same way.
+All tables and saved answers are cross-validated: no lecture is scored by a model that saw it.
 """
 import argparse, collections, hashlib, json, os
 import numpy as np
-from sklearn.ensemble import ExtraTreesClassifier, HistGradientBoostingClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 
@@ -146,59 +143,6 @@ def stored(model):
             "linear": None if line is None else {"mean": scale.mean_.tolist(), "scale": scale.scale_.tolist(), "weights": line.coef_[0].tolist(), "bias": float(line.intercept_[0])}}
 
 
-def fit_second(X, y, quran, trees=300):
-    """One forest for verses and one for hadiths, on the findings themselves: about one row per mark, as the score counts."""
-    return {k: ExtraTreesClassifier(trees, min_samples_leaf=max(3, (quran == k).sum() // 1500), max_features=0.3, n_jobs=3, random_state=0).fit(X[quran == k], y[quran == k])
-            for k in (0, 1)}
-
-
-def predict_second(model, X, quran):
-    p = np.zeros(len(X))
-    for k, forest in model.items():
-        if (quran == k).any():
-            p[quran == k] = forest.predict_proba(X[quran == k])[:, 1]
-    return p
-
-
-def stored_second(forest):
-    """All trees in flat lists; read by DecisionModel.second()."""
-    out = {"roots": [], "feature": [], "value": [], "left": [], "right": []}
-    for one in forest.estimators_:
-        t, base = one.tree_, len(out["feature"])
-        real = t.value[:, 0, 1] / t.value[:, 0].sum(1)
-        leaf = t.children_left < 0
-        out["roots"].append(base)
-        out["feature"] += np.where(leaf, -1, t.feature).tolist()
-        out["value"] += [round(float(r), 4) if l else round(float(h), 6) for l, r, h in zip(leaf, real, t.threshold)]
-        out["left"] += np.where(leaf, 0, t.children_left + base).tolist()
-        out["right"] += np.where(leaf, 0, t.children_right + base).tolist()
-    return out
-
-
-def label_finding(marked, quotes):
-    """As score.py counts: real when half of the marked words are a quote; left out when only formulas or retellings make the half."""
-    words = {t for s, e in marked for t in range(s, e)}
-    real, other = set(), set()
-    for q in quotes:
-        (other if q["t"] == "K" or q["f"] == "m" else real).update(range(q["s"], q["e"] + 1))
-    if len(words & real) >= 0.5 * len(words):
-        return 1
-    return -1 if len(words & (real | other)) >= 0.5 * len(words) else 0
-
-
-def read_second(pairs):
-    X, y, group, quran, first, names, source = [], [], [], [], [], None, []
-    for pair in pairs:
-        labels, pool = pair.split("=")
-        by = quotes_of(labels)
-        for d in load(pool):
-            names = d["features"]
-            for f in d["f"]:
-                X.append(f["x"]); y.append(label_finding(f["segments"], by[d["id"]])); group.append(d["id"])
-                quran.append(int(f["kind"] == "QURAN")); first.append(f["p"]); source.append(labels)
-    return np.array(X, float), np.array(y), np.array(group), np.array(quran), np.array(first), names, np.array(source)
-
-
 def table(title, y, p, quran, w=None):
     """Share of the marks that are real, and of the real ones that stay, over the bars. For looking; score.py decides."""
     w = np.ones(len(y)) if w is None else w
@@ -219,7 +163,7 @@ def report(names, source, wanted):
     return [n for n in dict.fromkeys(source) if not wanted or any(w in n for w in wanted)]
 
 
-def first(a):
+def train(a):
     X, y, group, where, names, source = read_first(a.full)
     w, quran, use = quote_weights(where, group, y), X[:, names.index("isQuran")].astype(int), y >= 0
     print("candidates:", collections.Counter(y.tolist()), "in", len(set(group)), "lectures")
@@ -243,50 +187,17 @@ def first(a):
         json.dump({"features": names, "bars": bars_of(a.bars), "models": {"HADITH": stored(models[0]), "QURAN": stored(models[1])}}, open(a.out, "w"), separators=(",", ":"))
         # the engine must compute the same numbers: a few rows with their probability, checked by v6.test.ts
         rows = np.random.RandomState(0).choice(len(X), 40, replace=False)
-        check(a.out, "first", X[rows], quran[rows], predict(models, X[rows], quran[rows]))
-
-
-def second(a):
-    X, y, group, quran, p1, names, source = read_second(a.full)
-    print("findings:", collections.Counter(zip(quran.tolist(), y.tolist())), "in", len(set(group)), "lectures")
-    fold, use = np.array([fold_of(i, a.folds) for i in group]), (y >= 0) & np.array([keep_part(i, a.part) for i in group])
-    p = np.zeros(len(y))
-    for k in range(a.folds):
-        test = fold == k
-        if test.any():
-            p[test] = predict_second(fit_second(X[~test & use], y[~test & use], quran[~test & use]), X[test], quran[test])
-    for n in report(names, source, a.report):
-        m = source == n
-        table(os.path.basename(n) + " first", y[m], p1[m], quran[m]); table(os.path.basename(n) + " second", y[m], p[m], quran[m])
-    if a.save_oof:
-        out = collections.defaultdict(list)
-        for i, q in zip(group, p):
-            out[i].append(round(float(q), 5))
-        json.dump(out, open(a.save_oof, "w"))
-    if a.out:
-        model, whole = fit_second(X[use], y[use], quran[use]), json.load(open(a.out))
-        whole["second"] = {"features": names, "pool": {"QURAN": 0.03, "HADITH": 0.05}, "bars": bars_of(a.bars2),
-                           "models": {"HADITH": stored_second(model[0]), "QURAN": stored_second(model[1])}}
-        json.dump(whole, open(a.out, "w"), separators=(",", ":"))
-        rows = np.random.RandomState(0).choice(len(X), 40, replace=False)
-        check(a.out, "second", X[rows], quran[rows], predict_second(model, X[rows], quran[rows]))
-
-
-def check(out, stage, X, quran, p):
-    name = out.replace(".json", ".check.json")
-    old = json.load(open(name)) if stage == "second" and os.path.exists(name) else {}
-    old = old if isinstance(old, dict) else {}
-    old[stage] = [{"x": x.tolist(), "quran": int(k), "p": float(q)} for x, k, q in zip(X, quran, p)]
-    json.dump(old, open(name, "w"), separators=(",", ":"))
+        name = a.out.replace(".json", ".check.json")
+        sure = predict(models, X[rows], quran[rows])
+        json.dump({"first": [{"x": x.tolist(), "quran": int(k), "p": float(q)} for x, k, q in zip(X[rows], quran[rows], sure)]}, open(name, "w"), separators=(",", ":"))
 
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("stage", choices=("first", "second")); a.add_argument("--full", nargs="+", required=True); a.add_argument("--out"); a.add_argument("--save-oof")
+    a.add_argument("--full", nargs="+", required=True); a.add_argument("--out"); a.add_argument("--save-oof")
     a.add_argument("--report", nargs="*"); a.add_argument("--part", type=float, default=1); a.add_argument("--folds", type=int, default=5)
-    a.add_argument("--bars", default="QURAN:0.5,0.4,0.12;HADITH:0.7,0.5,0.25"); a.add_argument("--bars2", default="QURAN:0.7,0.35,0.15;HADITH:0.75,0.4,0.2")
-    a = a.parse_args()
-    {"first": first, "second": second}[a.stage](a)
+    a.add_argument("--bars", default="QURAN:0.5,0.4,0.12;HADITH:0.7,0.5,0.25")
+    train(a.parse_args())
 
 
 if __name__ == "__main__":

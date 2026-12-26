@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import { DecisionModel } from "./v6-model.ts";
-import { FEATURES, SECOND_FEATURES, WahyEngineV6 } from "./v6.ts";
+import { FEATURES, WahyEngineV6 } from "./v6.ts";
 import { detect, parseEngineChoice } from "./detect.ts";
 import { Finder } from "./v6-finder.ts";
 import { Speech } from "./v6-speech.ts";
@@ -119,16 +119,13 @@ describe("the finder", () => {
 describe("engine v6", () => {
   it("computes the same probabilities as the trainer", () => {
     const rows = JSON.parse(fs.readFileSync(new URL("../models/v6/decision.check.json", import.meta.url), "utf8"));
-    const model = new DecisionModel("v6", FEATURES, SECOND_FEATURES);
-    expect(model.hasSecond).toBe(false);
+    const model = new DecisionModel("v6", FEATURES);
     for (const r of rows) expect(model.probability(r.quran ? "QURAN" : "HADITH", r.x)).toBeCloseTo(r.p, 3);
   });
-  it("computes the same probabilities as the trainer, v7 in all its stages", () => {
+  it("computes the same probabilities as the trainer, v7", () => {
     const rows = JSON.parse(fs.readFileSync(new URL("../models/v7/decision.check.json", import.meta.url), "utf8"));
-    const model = new DecisionModel("v7", FEATURES, SECOND_FEATURES);
+    const model = new DecisionModel("v7", FEATURES);
     for (const r of rows.first) expect(model.probability(r.quran ? "QURAN" : "HADITH", r.x)).toBeCloseTo(r.p, 3);
-    expect(Boolean(rows.second)).toBe(model.hasSecond);
-    for (const r of rows.second ?? []) expect(model.second(r.quran ? "QURAN" : "HADITH", r.x)).toBeCloseTo(r.p, 3);
   });
   it("is a choice beside v5", () => {
     expect(parseEngineChoice("v6:loose")).toEqual({ engine: "v6", profile: "loose" });

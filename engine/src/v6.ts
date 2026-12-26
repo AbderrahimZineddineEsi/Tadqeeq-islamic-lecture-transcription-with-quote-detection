@@ -1,8 +1,7 @@
 // Engine v6. It keeps everything engine v5 finds and adds a second, more tolerant search (v6-finder.ts), then judges
 // every candidate of both with one trained decision step (v6-model.ts) in place of v5's fixed thresholds.
 //
-// Engine v7 is the same class with `params.v7`: a wider search, a choice by marked words, its own decision model, and room
-// for a second decision step that judges each finding beside the findings around it (used only when models/v7 holds one).
+// Engine v7 is the same class with `params.v7`: a wider search, a choice by marked words and its own decision model.
 // Without `v7` every answer is exactly v6's.
 //
 // The findings have v5's shape, so the app, Laya, the captions and the exports work unchanged. New fields:
@@ -47,15 +46,6 @@ export const FEATURES = [
   "v5Pass", "v5Score", "v5Ratio", "v5SameUnit", "v5Coverage", "v5Run", "v5Content",
 ] as const;
 
-/** What the second stage looks at: the measurements of the finding's best candidate, then these, in the order of `aroundOf`. */
-export const AROUND = [
-  "first", "members", "marked", "segments", "round", "before", "after", "beforeGap", "afterGap", "sameText", "otherKindP", "lecture",
-] as const;
-export const SECOND_FEATURES = [...FEATURES, ...AROUND];
-
-/** A finding as the second stage sees it. */
-export interface Judged { group: Group; finding: Any; kind: Kind; round: number; first: number; features: number[] }
-
 const HADITH_WORDS = new Set("حديث الحديث بحديث لحديث حديثي وحديث احاديث روايه الروايه لفظ".split(" "));
 const SAID = new Set("قال يقول قول بقول لقول قوله بقوله لقوله وقال فقال ويقول كقول وقوله الرسول النبي نبينا".split(" "));
 const QURAN_WORDS = new Set("تعالي وعلا وجل سبحانه الايه ايه القران".split(" "));
@@ -82,15 +72,7 @@ export class WahyEngineV6 extends Base {
     const words: string[] = tokens.map((t: Any) => t.norm);
     const all: Candidate[] = this.candidates(transcript, words, tokens);
     this.loadModel();
-    for (const c of all) c.p = this.keepSure(c, this.model.probability(c.kind, c.features), this.model.firstBar);
-    if (this.model.hasSecond) {
-      const judged = this.pool(all, tokens, words);
-      for (const c of all) c.p = 0;
-      for (const j of judged) {
-        const p = this.model.second(j.kind, j.features);
-        for (const c of j.group.members) c.p = this.keepSure(c, p, this.model.bars.QURAN.accept);
-      }
-    }
+    for (const c of all) c.p = this.keepSure(c, this.model.probability(c.kind, c.features), this.model.bars.QURAN.accept);
     return this.select(all, tokens, words);
   }
 
@@ -101,37 +83,7 @@ export class WahyEngineV6 extends Base {
   }
 
   loadModel(): void {
-    this.model ??= new DecisionModel(this.v7 ? "v7" : "v6", FEATURES, SECOND_FEATURES);
-  }
-
-  /** Every finding that may be real, for the second stage: select() at the low bars of the first stage, verses and hadiths
-   *  apart so that neither hides the other. A second round looks at the words again without the candidates of the first:
-   *  when a long wrong finding is refused, the short right one below it must still be there. */
-  pool(all: Candidate[], tokens: Any[], words: string[]): Judged[] {
-    const model = this.model, doubtful = this.withDoubtful, low = this.model.pool, out: Judged[] = [];
-    const at = (p: number) => ({ certain: p, accept: p, check: p });
-    this.model = { bars: { QURAN: at(low.QURAN), HADITH: at(low.HADITH) } };
-    this.withDoubtful = false;
-    try {
-      for (const kind of ["QURAN", "HADITH"] as const) {
-        let left = all.filter((c) => c.kind === kind && c.p >= low[kind]);
-        for (let round = 0; round < 2 && left.length; round++) {
-          this.found = [];
-          this.select(left, tokens, words);
-          const used = new Set<Candidate>();
-          for (const [group, finding] of this.found as [Group, Any][]) {
-            for (const c of group.members) used.add(c);
-            out.push({ group, finding, kind, round, first: group.top.p, features: [] });
-          }
-          left = left.filter((c) => !used.has(c));
-        }
-      }
-    } finally {
-      this.model = model; this.withDoubtful = doubtful; this.found = null;
-    }
-    const first = out.filter((j) => j.round === 0);
-    for (const j of out) j.features = [...j.group.top.features, ...aroundOf(j, first)];
-    return out;
+    this.model ??= new DecisionModel(this.v7 ? "v7" : "v6", FEATURES);
   }
 
   /** Every place that may be a quote, from both searches, with its measurements. */
@@ -272,8 +224,7 @@ export class WahyEngineV6 extends Base {
       if (sameWords(rival.top, c) >= 0.7 && c.x.raw >= 0.9 * rival.top.x.raw && c.e - c.s >= 0.7 * (rival.top.e - rival.top.s)) rival.members.push(c);
     }
     // an accepted text that goes on where the chosen ones stop: what nothing marks yet is a finding too
-    // (not in pool(), where every text is judged whole)
-    for (const kind of this.v7 && !this.found ? ["QURAN", "HADITH"] as const : []) {
+    for (const kind of this.v7 ? ["QURAN", "HADITH"] as const : []) {
       const done = new Set<number>();
       for (const g of chosen) if (g.top.kind === kind) for (const t of wordsOf(g.top)) done.add(t);
       for (const c of pool) {
@@ -419,9 +370,7 @@ export class WahyEngineV6 extends Base {
       },
       chainedAyah: Boolean(c.v5?.chained),
     };
-    const done = this._trimParenthetical(d, tokens);
-    this.found?.push([g, done]);
-    return done;
+    return this._trimParenthetical(d, tokens);
   }
 }
 
@@ -430,27 +379,6 @@ const first = (x: Proposal) => x.pairs[0][0];
 const last = (x: Proposal) => x.pairs[x.pairs.length - 1][0];
 const weight = (c: Candidate) => c.x.raw + (c.v5?.ev.pass && c.v5.ev.t0.unit === c.unit ? 2 : 0) - (c.unit.sourceType === "ADHKAR" ? 1 : 0);
 const bookRank = (c: Candidate) => c.unit.sourceType === "ADHKAR" ? 99 : BOOKS.includes(c.unit.bookKey) ? BOOKS.indexOf(c.unit.bookKey) : BOOKS.length;
-
-/** The finding beside the others of the lecture (`first`: those of the first round), in the order of AROUND. */
-function aroundOf(j: Judged, first: Judged[]): number[] {
-  const f = j.finding, sure = (o: Judged) => Math.log((o.first + 1e-4) / (1 - o.first + 1e-4));
-  let before = -8, after = -8, beforeGap = 60, afterGap = 60, sameText = -8, otherKind = -8, n = 0, sum = 0;
-  const units = new Set(j.group.members.map((c) => c.unit));
-  for (const o of first) {
-    if (o === j) continue;
-    if (Math.min(o.finding.tEnd, f.tEnd) > Math.max(o.finding.tStart, f.tStart)) {
-      if (o.kind !== j.kind) otherKind = Math.max(otherKind, sure(o));
-      continue;
-    }
-    n++; sum += o.first;
-    const a = f.tStart - o.finding.tEnd + 1, b = o.finding.tStart - f.tEnd + 1;   // 1 = directly beside
-    if (a > 0 && (a < beforeGap || (a === beforeGap && sure(o) > before))) { before = sure(o); beforeGap = a; }
-    if (b > 0 && (b < afterGap || (b === afterGap && sure(o) > after))) { after = sure(o); afterGap = b; }
-    if (o.kind === j.kind && units.has(o.group.top.unit)) sameText = Math.max(sameText, sure(o));
-  }
-  const marked = f.segments.reduce((m: number, [a, b]: number[]) => m + b - a, 0);
-  return [sure(j), Math.min(12, j.group.members.length), marked, f.segments.length, j.round, before, after, beforeGap, afterGap, sameText, otherKind, n ? sum / n : 0.4];
-}
 
 /** Shared words as a part of the shorter one. */
 function shared(a: { s: number; e: number }, b: { s: number; e: number }): number {
