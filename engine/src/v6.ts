@@ -327,13 +327,18 @@ export class WahyEngineV6 extends Base {
     return all.map((v) => v.d);
   }
 
-  /** Words found in several ayat belong to the ayah that continues its neighbours, else to the one v5 chose. */
+  /** Words found in several ayat belong to the ayah that continues its neighbours, else to one that begins with them when
+   *  they are a whole ayah, else to the one v5 chose. */
   settleVerses(groups: Group[], recited: Map<Candidate, number>): void {
     for (let pass = 0; pass < 2; pass++) {
       groups.forEach((g, k) => {
         if (g.members.length < 2) return;
+        // «الحمد لله رب العالمين» is all of al-Fatiha 2 and only the end of Yunus 10; but «الله لا إله إلا هو الحي القيوم»,
+        // all of Al Imran 2, is also how Ayat al-Kursi begins
+        const whole = this.v7 && g.members.some((c) => c.x.pairs.length > 2 && c.x.pairs.length === c.unit.length);
         const fit = (c: Candidate): number => {
           let score = c.x.raw + (c.v5?.ev.t0.unit === c.unit ? 3 : 0) + (recited.get(c) ?? 0);
+          if (whole && c.x.pairs[0][1] === 0) score += 4;
           for (const d of [-1, 1]) {
             const o = groups[k + d]?.members[0];
             if (!o || (d < 0 ? c.s - o.e : o.s - c.e) > 14 || o.unit.surah !== c.unit.surah) continue;

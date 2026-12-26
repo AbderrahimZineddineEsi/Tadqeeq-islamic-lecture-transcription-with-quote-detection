@@ -61,6 +61,10 @@ their own number; one-word verses («الرحمن») are trusted beside their ne
 the «صراط» after it. On 179,000 words of practice and training lectures this changed three places, all for the better: al-Fatiha 6
 is found twice where it was missed, and «عباد مكرمون» has its right number.
 
+One more repair came from the sample lecture: «الحمد لله رب العالمين» after "in the Opening of the Book" was shown as Yunus 10, which ends
+with these words. Now a verse that is recited whole wins over the middle or end of another one. In the same lectures this changed two
+places, both to the right number: «من الجنة والناس» is an-Nas 6, not Hud 119.
+
 ## Engine v7: how it works
 
 1. **A tolerant search.** Every place in the lecture is compared with all verses and hadiths by words that sound or look alike,

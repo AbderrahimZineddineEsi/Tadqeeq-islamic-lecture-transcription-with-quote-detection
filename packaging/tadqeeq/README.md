@@ -114,7 +114,7 @@ The first start takes a few minutes: it installs everything and downloads the Qu
 
 ## Your first lecture in one minute
 
-1. On the **Lectures** page, click **Sample lecture**. Its verses and hadiths are marked right away.
+1. On the **Lectures** page, click **Sample lecture**, then **Open the lecture** when it is ready (a few seconds). Its verses and hadiths are marked.
 2. Click a marked quote to see where it comes from. Open **Edit** to change it, or **Export** to download captions.
 3. For your own lecture, paste a link or a text into the same field, or drop a file on it.
 

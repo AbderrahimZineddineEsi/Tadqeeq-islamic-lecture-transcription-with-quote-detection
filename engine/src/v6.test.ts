@@ -198,6 +198,14 @@ describe("engine v6", () => {
       expect(spans([long, one, two]).map((f: any) => f[0])).toEqual(["50:33", "50:34"]);
       expect(spans([long, one]).map((f: any) => f[0])).toContain("17:33");                       // alone it is the weaker one
     });
+    it("names the verse that is recited whole, not a longer one that holds the same words", () => {
+      const toks = range(3, 2 + engine.units.get("50:33").length), long = verse(id("17:33"), toks, 20);
+      const guess = { ...long, v5: { ev: { t0: { unit: long.unit } } } };                       // what v5 would have said
+      const middle = { ...guess, x: { ...guess.x, pairs: toks.map((t, k) => [t, k + 1]) } };
+      expect(spans([middle, verse("50:33", toks, 20)]).map((f: any) => f[0])).toEqual(["50:33"]);
+      expect(spans([guess, verse("50:33", toks, 20)]).map((f: any) => f[0])).toEqual([id("17:33")]);     // it begins with them too
+      expect(spans([middle, verse("50:33", toks.slice(1), 20)]).map((f: any) => f[0])).toEqual([id("17:33")]);
+    });
     it("believes a doubtful whole verse when the next one follows, and only then", () => {
       const size = engine.units.get("50:33").length, next = verse("50:34", range(3 + size, 2 + size + engine.units.get("50:34").length), 30);
       const doubtful = () => ({ ...verse("50:33", range(3, 2 + size), 12), p: 0.1 });
