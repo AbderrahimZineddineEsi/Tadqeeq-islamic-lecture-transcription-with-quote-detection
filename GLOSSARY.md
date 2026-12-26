@@ -56,7 +56,7 @@ A quote the engine produced no finding for, added by hand in the editor.
 _Avoid_: FN, false negative (in the UI)
 
 **Engine**:
-The program that produces findings from a transcript. It has versions (v3, v4, v5) and sensitivity profiles.
+The program that produces findings from a transcript. It has versions (v3 to v7; v7 is used) and sensitivity profiles.
 _Avoid_: matcher, detector
 
 **Matn**:

@@ -1,5 +1,7 @@
 # Target architecture
 
+> The plan of the rewrite, November 2026. How the app is today: [the guide](../guide/architecture.md).
+
 What the rewrite builds. The reasons are in `docs/adr/`, the words in `GLOSSARY.md`, the problems it fixes in the
 friction map (https://claude.ai/artifact/Wq1c5X9rZpYhkARjXMT5uv), and the order of work in `ROADMAP.md`.
 

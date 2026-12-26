@@ -12,6 +12,8 @@ scripts/notebooks_to_md.py
 
 # internal documents (the product README replaces them; screenshots come from packaging/tadqeeq/screenshots)
 docs
+AGENTS.md
+CLAUDE.md
 GLOSSARY.md
 future_work.md
 graphify-out

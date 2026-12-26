@@ -2,6 +2,7 @@
 
 | folder | what is in it |
 |---|---|
+| [guide/](guide/README.md) | **start here**: how the app works today, part by part, and how to add a feature; the short entry is [AGENTS.md](../AGENTS.md) |
 | [engine-v7/](engine-v7/) | **newest**: [what changed](engine-v7/CHANGES.md) with engine v7, the new Laya and the new look, with all numbers; [the final test](engine-v7/final-test-2026-12-26.txt) |
 | [daleel.md](daleel.md) | the use case with Daleel, with real examples |
 | [laya-finetune/](laya-finetune/) | **current**: how the Laya data is made ([data.md](laya-finetune/data.md)), the envelope v2 of run 3 ([envelope-v2.md](laya-finetune/envelope-v2.md)), and running every Kaggle run step by step ([kaggle-guide.md](laya-finetune/kaggle-guide.md)) |
