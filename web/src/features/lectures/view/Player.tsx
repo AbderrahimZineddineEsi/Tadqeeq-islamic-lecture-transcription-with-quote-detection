@@ -105,13 +105,13 @@ function Controls({ controls }: { controls: PlayerControls }) {
   return (
     <div className="controls">
       <button className="iconbtn" title={t("player.back")} aria-label={t("player.back")} onClick={() => controls.step(-5)}>
-        <span className="mono">5−</span>
+        <span className="mono" dir="ltr">−5</span>
       </button>
       <button className="btn primary min-w-[84px]" onClick={controls.toggle} data-testid="play">
         {playing ? t("player.pause") : t("player.play")}
       </button>
       <button className="iconbtn" title={t("player.forward")} aria-label={t("player.forward")} onClick={() => controls.step(5)}>
-        <span className="mono">5+</span>
+        <span className="mono" dir="ltr">+5</span>
       </button>
       <input
         type="range"

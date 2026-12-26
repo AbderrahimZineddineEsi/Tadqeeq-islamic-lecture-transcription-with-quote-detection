@@ -46,7 +46,7 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
   const [video, setVideo] = useState(() => watch && study.has_video);
   const [tools, setTools] = useState(false);
   const [size, setSize] = useState(() => (SIZES.includes(Number(readStored(SIZE_KEY))) ? Number(readStored(SIZE_KEY)) : 1));
-  const { onTime, away, back } = useFollow(text, doc, follow);
+  const { onTime, away, back, leave } = useFollow(text, doc, follow);
 
   const shown = useMemo(() => shownWords(doc), [doc]);
   const doubts = useMemo(() => new Map(doc.doubts.filter((d) => d.state === "open" && d.kind !== "skipped").map((d) => [d.i, d])), [doc]);
@@ -59,7 +59,10 @@ function Reader({ id, page }: { id: number; page: StudyPageData }) {
     setTab("doubts");
     play(d.t - BEFORE_DOUBT_S);
   }, [play]);
-  const toggleQuote = useCallback((q: string) => setOpenQuote((old) => (old === q ? null : q)), []);
+  const toggleQuote = useCallback((q: string) => {
+    setOpenQuote((old) => (old === q ? null : q));
+    leave(); // the card is there to be read: the page stays with it, not with the sound
+  }, [leave]);
   const changeAsync = change.mutate;
   const retitle = useCallback(
     (block: Block) => {

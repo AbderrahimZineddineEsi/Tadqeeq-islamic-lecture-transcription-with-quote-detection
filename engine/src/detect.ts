@@ -75,17 +75,18 @@ export function matcherFor(options: DetectOptions): Matcher {
   let cache = matchers.get(corpus);
   if (!cache) matchers.set(corpus, (cache = new Map()));
   // only v3 reads the qira'ah, so the later engines share one matcher whatever it is
-  const key = JSON.stringify([engine, profile, engine === "v3" ? qiraat : null, adhkar, customQuotes, v5 ?? null]);
+  // v6 and v7 hold the word index of every text (seconds to build): one at a time, and both profiles share it
+  const large = engine === "v6" || engine === "v7";
+  const key = JSON.stringify([engine, large ? null : profile, engine === "v3" ? qiraat : null, adhkar, customQuotes, v5 ?? null]);
   let matcher = cache.get(key);
   if (matcher) {
     cache.delete(key); // re-insert: the Map's order is the least recently used first
   } else {
     matcher = buildMatcher(corpus, engine, profile, qiraat, adhkar.map((x) => ({ ...x })), customQuotes, v5);
-    // v6 and v7 hold the word index of every text: one at a time
-    const large = (e: string) => e === "v6" || e === "v7";
-    if (large(engine)) for (const k of [...cache.keys()]) if (large(JSON.parse(k)[0])) cache.delete(k);
+    if (large) for (const k of [...cache.keys()]) if (/^\["v[67]"/.test(k)) cache.delete(k);
     if (cache.size >= MAX_MATCHERS_PER_CORPUS) cache.delete(cache.keys().next().value!);
   }
+  if (large) (matcher as { withDoubtful: boolean }).withDoubtful = profile === "loose";
   cache.set(key, matcher);
   return matcher;
 }

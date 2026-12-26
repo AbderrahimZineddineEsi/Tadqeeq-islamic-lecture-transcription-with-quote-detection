@@ -1772,3 +1772,21 @@
     font-size: 1.4rem;
   }
 }
+
+/* The words of lectures and sources are Arabic: they run from right to left also when the app speaks English.
+   Outside the layers, so that no component can lose it by accident. */
+.transcript,
+.board,
+.study-text,
+.study-card .full,
+.quote,
+.tokens,
+.video .cap,
+.wordedit input,
+.frow .t,
+.result .t,
+.ar,
+.font-read,
+.font-quran {
+  direction: rtl;
+}

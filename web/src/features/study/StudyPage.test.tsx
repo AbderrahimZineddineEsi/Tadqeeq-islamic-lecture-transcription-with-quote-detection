@@ -63,6 +63,19 @@ test("tapping a time plays from it", async () => {
   expect(played).toEqual([9]);
 });
 
+test("a source card opens and closes in a browser whose scrollIntoView returns a promise", async () => {
+  const scroll = vi.fn(() => Promise.resolve());
+  Element.prototype.scrollIntoView = scroll as never;
+  server();
+  renderApp("/study/5");
+  const label = await screen.findByRole("button", { name: /سنن أبي داود \(2407\)/ });
+  await userEvent.click(label);
+  expect(screen.getByRole("complementary", { name: "سنن أبي داود (2407)" })).toBeInTheDocument();
+  expect(scroll).toHaveBeenCalled();
+  await userEvent.click(label);
+  expect(screen.queryByRole("complementary", { name: "سنن أبي داود (2407)" })).toBeNull();
+});
+
 test("a doubtful word plays a little before it, and can be called right", async () => {
   const calls = server();
   renderApp("/study/5");
@@ -123,6 +136,19 @@ test("the text follows the sound, stops when the reader scrolls away, and comes 
   await userEvent.click(screen.getByRole("button", back));
   expect(window.scrollBy).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("button", back)).toBeNull();
+});
+
+test("opening a source card while the lesson plays keeps the page at the card", async () => {
+  server();
+  renderApp("/study/5");
+  await userEvent.click((await screen.findAllByRole("button", { name: "Play from 0:09" }))[0]!);
+  await userEvent.click(screen.getByRole("button", { name: /سنن أبي داود \(2407\)/ }));
+  vi.mocked(window.scrollBy).mockClear();
+  const audio = document.querySelector("audio")!;
+  audio.currentTime = 15;
+  fireEvent.timeUpdate(audio);
+  expect(window.scrollBy).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Back to where the sheikh is" })).toBeInTheDocument();
 });
 
 test("following along puts the video on top, at the same place", async () => {

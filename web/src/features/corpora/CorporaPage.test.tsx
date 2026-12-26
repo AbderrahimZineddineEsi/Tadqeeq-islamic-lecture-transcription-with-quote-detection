@@ -117,6 +117,16 @@ test("browsing the Quran: pick a surah, go to page 2 (F-076)", async () => {
   expect(screen.getByTestId("browse-range")).toHaveTextContent("26–50 of 110");
 });
 
+test("typing a search sends one request when the typing pauses, not one per letter", async () => {
+  const calls = server();
+  renderApp("/corpora/hadith");
+  await screen.findAllByTestId("browse-row");
+  const before = calls.filter((c) => c.path === "/api/corpora/browse").length;
+  await userEvent.type(screen.getByTestId("browse-search"), "بالنيات");
+  await waitFor(() => expect(new URLSearchParams(calls.filter((c) => c.path === "/api/corpora/browse").at(-1)!.search).get("q")).toBe("بالنيات"));
+  expect(calls.filter((c) => c.path === "/api/corpora/browse")).toHaveLength(before + 1);
+});
+
 test("preparing a hadith source: its status moves from missing to preparing (F-079)", async () => {
   server();
   renderApp("/corpora/sources");

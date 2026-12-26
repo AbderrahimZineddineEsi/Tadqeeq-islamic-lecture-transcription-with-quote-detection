@@ -157,13 +157,13 @@ function MiniPlayer({ controls, hasMedia, lectureId }: { controls: PlayerControl
         <video ref={controls.mediaRef} src={`/api/lectures/${lectureId}/media`} preload="metadata" className="hidden" data-testid="media" onLoadedMetadata={() => setReady(true)} />
       )}
       <button className="iconbtn h-7" title={t("edit.back2")} aria-label={t("edit.back2")} onClick={() => controls.step(-2)}>
-        <span className="mono">2−</span>
+        <span className="mono" dir="ltr">−2</span>
       </button>
       <button className="btn small primary min-w-16" disabled={!hasMedia} onClick={controls.toggle} title={hasMedia ? undefined : t("player.noMedia")}>
         {playing ? t("player.pause") : t("player.play")}
       </button>
       <button className="iconbtn h-7" title={t("edit.forward2")} aria-label={t("edit.forward2")} onClick={() => controls.step(2)}>
-        <span className="mono">2+</span>
+        <span className="mono" dir="ltr">+2</span>
       </button>
       <span className="time" data-testid="edit-time" data-ready={ready || undefined}>
         {clockText(second)} / {clockText(duration)}

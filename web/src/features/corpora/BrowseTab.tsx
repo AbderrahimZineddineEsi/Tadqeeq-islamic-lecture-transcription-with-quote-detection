@@ -17,7 +17,7 @@ export function BrowseTab({ kind }: { kind: "QURAN" | "HADITH" }) {
   const first = total === 0 ? 0 : page * SIZE + 1;
 
   return (
-    <section className="panel" aria-label={t(kind === "QURAN" ? "corp.tab.quran" : "corp.tab.hadith")}>
+    <section className="panel" aria-label={t(kind === "QURAN" ? "corp.tab.quran" : "corp.tab.hadith")} aria-busy={result.isPlaceholderData}>
       <div className="panel-h flex-wrap">
         <select
           className="input !h-8 !w-auto"

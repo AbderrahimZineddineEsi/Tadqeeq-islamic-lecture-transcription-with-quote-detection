@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { CopyButton } from "../../shell/fields";
 import { useI18n } from "../../shell/i18n";
 import { ayahRef, type Quote } from "./doc";
@@ -6,11 +7,16 @@ import { ayahRef, type Quote } from "./doc";
  *  gradings with the scholar's name, and the other places it is found. Nothing here is written by a model. */
 export function QuoteCard({ quote: q, onClose }: { quote: Quote; onClose: () => void }) {
   const { t } = useI18n();
+  const card = useRef<HTMLElement>(null);
+  // a card that opens near the bottom would hide behind the player: bring it into view (scroll-margin in study.css)
+  useEffect(() => {
+    card.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); // may return a promise: never from the effect
+  }, []);
   const quran = q.type === "quran";
   const words = q.full.split(" ");
   const [from, to] = q.matn ?? [0, words.length];
   return (
-    <aside className={`study-card ${q.type}`} aria-label={q.ref}>
+    <aside ref={card} className={`study-card ${q.type}`} aria-label={q.ref}>
       <div className="row">
         <b>{quran ? ayahRef(q.ref) : q.ref}</b>
         <span className={`vchip ${q.differs.length ? "unsure" : "ok"}`}>{t(q.differs.length ? "study.cardDiffers" : "study.cardSame")}</span>

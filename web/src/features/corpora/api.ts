@@ -1,6 +1,7 @@
 // The corpora screens' server calls (phase 21): the adhkar list, custom quotes, Quran and hadith browsing, the hadith
 // sources, the detection settings (engine choice, Qira'ah, adhkar switch) and Laya's status.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { api, data } from "../../api/client";
 import type { components } from "../../api/schema";
 
@@ -69,7 +70,14 @@ export function useQuoteActions() {
 
 export type BrowseQuery = { kind: "QURAN" | "HADITH"; surah?: number; book?: string; q: string; page: number; size: number };
 
-export function useBrowse(query: BrowseQuery) {
+export function useBrowse(asked: BrowseQuery) {
+  // a search reads every hadith (about half a second): one per pause in the typing, not one per letter
+  const [q, setQ] = useState(asked.q);
+  useEffect(() => {
+    const id = setTimeout(() => setQ(asked.q), 250);
+    return () => clearTimeout(id);
+  }, [asked.q]);
+  const query = { ...asked, q };
   return useQuery({
     queryKey: ["browse", query],
     placeholderData: keepPreviousData,

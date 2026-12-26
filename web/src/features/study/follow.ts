@@ -20,8 +20,8 @@ function bringIntoView(el: Element, always: boolean) {
   if (always || at < 0.08 || at > 0.62) window.scrollBy({ top: (at - 0.25) * height, behavior: "smooth" });
 }
 
-/** The text follows the sound. When the reader scrolls (to write down something that passed), it stops following and
- *  `away` turns true, until `back()` or a new place is played. */
+/** The text follows the sound. When the reader scrolls (to write down something that passed) or opens something to read
+ *  (`leave()`), it stops following and `away` turns true, until `back()` or a new place is played. */
 export function useFollow(root: RefObject<HTMLElement>, doc: Doc, on: boolean) {
   const lit = useRef<{ word: Element | null; block: Element | null }>({ word: null, block: null });
   const [away, setAway] = useState(false);
@@ -48,6 +48,10 @@ export function useFollow(root: RefObject<HTMLElement>, doc: Doc, on: boolean) {
     [root, doc],
   );
 
+  const leave = useCallback(() => {
+    if (state.current.on && lit.current.block) setAway(true);
+  }, []);
+
   const back = useCallback(() => {
     setAway(false);
     const line = lit.current.word ?? lit.current.block;
@@ -58,12 +62,12 @@ export function useFollow(root: RefObject<HTMLElement>, doc: Doc, on: boolean) {
     const moved = (e: Event) => {
       if (e instanceof KeyboardEvent && !["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
       if ((e.target as Element | null)?.closest?.(".study-side, .study-player, input, textarea, select")) return;
-      if (state.current.on && lit.current.block) setAway(true);
+      leave();
     };
     const names = ["wheel", "touchmove", "keydown"] as const;
     names.forEach((name) => window.addEventListener(name, moved, { passive: true }));
     return () => names.forEach((name) => window.removeEventListener(name, moved));
-  }, []);
+  }, [leave]);
 
-  return { onTime, away: on && away, back };
+  return { onTime, away: on && away, back, leave };
 }

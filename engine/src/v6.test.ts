@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import { DecisionModel } from "./v6-model.ts";
 import { FEATURES, WahyEngineV6 } from "./v6.ts";
-import { detect, parseEngineChoice } from "./detect.ts";
+import { detect, matcherFor, parseEngineChoice } from "./detect.ts";
 import { Finder } from "./v6-finder.ts";
 import { Speech } from "./v6-speech.ts";
 import { introductions, letterDistance, soundKey, withoutHonorifics } from "./v6-words.ts";
@@ -117,6 +117,16 @@ describe("the finder", () => {
 });
 
 describe("engine v6", () => {
+  it("builds its index once for both profiles, and keeps one large engine at a time", () => {
+    const sure = matcherFor({ corpus, engine: "v7" }) as any;
+    expect(sure.withDoubtful).toBe(false);
+    const loose = matcherFor({ corpus, engine: "v7", profile: "loose" }) as any;
+    expect(loose).toBe(sure);
+    expect(loose.withDoubtful).toBe(true);
+    expect((matcherFor({ corpus, engine: "v7" }) as any).withDoubtful).toBe(false);
+    matcherFor({ corpus, engine: "v6" });
+    expect(matcherFor({ corpus, engine: "v7" })).not.toBe(sure);
+  });
   it("computes the same probabilities as the trainer", () => {
     const rows = JSON.parse(fs.readFileSync(new URL("../models/v6/decision.check.json", import.meta.url), "utf8"));
     const model = new DecisionModel("v6", FEATURES);
